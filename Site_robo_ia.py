@@ -8,18 +8,26 @@ import pytz
 import re
 
 # --- CONFIGURAÇÃO DA PÁGINA WEB ---
-st.set_page_config(page_title="Sniper IA - IQ Option M5", page_icon="🎯", layout="wide")
-st.title("🎯 Terminal Sniper IA — BTC/USD (Modo IQ Option M5)")
+st.set_page_config(page_title="Scanner Sniper IA — Multi-Cripto", page_icon="🎯", layout="wide")
+st.title("🎯 Scanner Sniper IA — IQ Option (M5)")
+st.caption("Varredura simultânea em tempo real: Bitcoin (BTC) • Ethereum (ETH) • Ripple (XRP) • Dogecoin (DOGE)")
 
 # Puxa a chave escondida nos Secrets do Streamlit
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=GEMINI_API_KEY)
 
+MOEDAS = {
+    "Bitcoin (BTC/USD)": "BTC/USDT",
+    "Ethereum (ETH/USD)": "ETH/USDT",
+    "Ripple (XRP/USD)": "XRP/USDT",
+    "Dogecoin (DOGE/USD)": "DOGE/USDT"
+}
+
 # --- VERIFICAÇÃO DE HORÁRIO (ALERTA OTC) ---
 def verificar_mercado_aberto():
     fuso_br = pytz.timezone('America/Sao_Paulo')
     agora = datetime.now(fuso_br)
-    dia_semana = agora.weekday() # 0 = Segunda, 5 = Sábado, 6 = Domingo
+    dia_semana = agora.weekday()
     hora = agora.hour
 
     if dia_semana >= 5 or (hora >= 18 or hora < 8):
@@ -36,59 +44,71 @@ def calcular_rsi(series, period=14):
     rs = ema_gain / ema_loss
     return 100 - (100 / (1 + rs))
 
-# --- COLETA DE DADOS TÉCNICOS (M5) ---
-def obter_dados_mercado():
+# --- COLETA DE DADOS DE TODAS AS MOEDAS ---
+def obter_dados_todas_moedas():
     exchange = ccxt.binance()
-    velas = exchange.fetch_ohlcv('BTC/USDT', timeframe='5m', limit=100)
-    df = pd.DataFrame(velas, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+    relatorio = {}
     
-    # Indicadores Técnicos calculados direto no Pandas
-    df['RSI'] = calcular_rsi(df['close'], 14)
-    df['EMA_9'] = df['close'].ewm(span=9, adjust=False).mean()
-    df['EMA_21'] = df['close'].ewm(span=21, adjust=False).mean()
-    
-    ultima = df.iloc[-1]
-    anterior = df.iloc[-2]
-    
-    variacao_5m = ((ultima['close'] - anterior['close']) / anterior['close']) * 100
-    
-    return {
-        "preco_atual": round(ultima['close'], 2),
-        "variacao_5m": round(variacao_5m, 2),
-        "rsi": round(ultima['RSI'], 2),
-        "ema_9": round(ultima['EMA_9'], 2),
-        "ema_21": round(ultima['EMA_21'], 2),
-        "volume": round(ultima['volume'], 2),
-        "historico_df": df
-    }
+    for nome, par in MOEDAS.items():
+        velas = exchange.fetch_ohlcv(par, timeframe='5m', limit=60)
+        df = pd.DataFrame(velas, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
+        
+        df['RSI'] = calcular_rsi(df['close'], 14)
+        df['EMA_9'] = df['close'].ewm(span=9, adjust=False).mean()
+        df['EMA_21'] = df['close'].ewm(span=21, adjust=False).mean()
+        
+        ultima = df.iloc[-1]
+        anterior = df.iloc[-2]
+        variacao_5m = ((ultima['close'] - anterior['close']) / anterior['close']) * 100
+        
+        # Define casas decimais adequadas para cada moeda
+        casas = 4 if "XRP" in par or "DOGE" in par else 2
+        
+        relatorio[nome] = {
+            "preco": round(ultima['close'], casas),
+            "variacao": round(variacao_5m, 2),
+            "rsi": round(ultima['RSI'], 1),
+            "ema_9": round(ultima['EMA_9'], casas),
+            "ema_21": round(ultima['EMA_21'], casas),
+            "tendencia_ema": "ALTA (EMA9 > EMA21)" if ultima['EMA_9'] > ultima['EMA_21'] else "BAIXA (EMA9 < EMA21)"
+        }
+    return relatorio
 
-# --- COLETA DE NOTÍCIAS EM TEMPO REAL ---
+# --- COLETA DE NOTÍCIAS ---
 def obter_noticias():
     feed = feedparser.parse("https://cointelegraph.com.br")
-    manchetes = [entry.title for entry in feed.entries[:5]]
+    manchetes = [entry.title for entry in feed.entries[:6]]
     return "\n- ".join(manchetes)
 
-# --- ANÁLISE COM INTELIGÊNCIA ARTIFICIAL ---
-def analisar_com_ia(dados, noticias):
+# --- ANÁLISE CONJUNTA DE PONTA A PONTA COM IA ---
+def analisar_mercado_completo(dados_moedas, noticias):
+    resumo_tecnico = ""
+    for nome, d in dados_moedas.items():
+        resumo_tecnico += (
+            f"\nMOEDA: {nome}\n"
+            f"- Preço: ${d['preco']} (Variação 5m: {d['variacao']}%)\n"
+            f"- RSI (14): {d['rsi']}\n"
+            f"- Médias Móveis: {d['tendencia_ema']} (EMA9: {d['ema_9']} | EMA21: {d['ema_21']})\n"
+        )
+
     prompt = f"""
-    Você é um analista quantitativo especialista em Opções Binárias (expiração de 5 minutos - M5) para o par Bitcoin (BTC/USD).
-    Analise os dados técnicos e as notícias abaixo com rigor máximo. Só recomende COMPRA ou VENDA se houver forte confluência. Caso contrário, responda AGUARDAR.
+    Você é um analista quantitativo institucional especialista em Opções Binárias (expiração de 5 minutos - M5) para a IQ Option.
+    Analise as 4 criptomoedas abaixo cruzando RSI, Médias Móveis, força da vela e notícias recentes.
+    Seja rigoroso: só dê sinal de COMPRA ou VENDA se houver forte confluência técnica. Caso contrário, mande AGUARDAR.
 
-    DADOS TÉCNICOS (VELAS DE 5 MINUTOS):
-    - Preço Atual: ${dados['preco_atual']}
-    - Variação da última vela M5: {dados['variacao_5m']}%
-    - RSI (14): {dados['rsi']} (Abaixo de 30 = Compra forte | Acima de 70 = Venda forte)
-    - Média Móvel Rápida (EMA 9): ${dados['ema_9']}
-    - Média Móvel Lenta (EMA 21): ${dados['ema_21']}
-    - Volume: {dados['volume']}
+    DADOS AO VIVO DAS 4 MOEDAS (M5):
+    {resumo_tecnico}
 
-    NOTÍCIAS RECENTES:
+    ÚLTIMAS NOTÍCIAS DO MERCADO CRIPTO:
     - {noticias}
 
-    Responda EXATAMENTE neste formato (sem texto extra):
+    Responda EXATAMENTE seguindo este bloco para cada uma das 4 moedas, separado por '---':
+
+    MOEDA: [Nome exato da moeda]
     SINAL: [COMPRA / VENDA / AGUARDAR]
-    CONFIANCA: [Apenas o número de 0 a 100]%
-    MOTIVO: [Explicação direta em 2 linhas]
+    CONFIANCA: [Apenas número de 0 a 100]%
+    MOTIVO: [Explicação direta e profissional em 1 frase curta]
+    ---
     """
     
     resposta = client.models.generate_content(
@@ -101,38 +121,52 @@ def analisar_com_ia(dados, noticias):
 mercado_aberto, hora_atual = verificar_mercado_aberto()
 
 if not mercado_aberto:
-    st.warning(f"⚠️ **ALERTA DE HORÁRIO ({hora_atual}):** A IQ Option provavelmente está operando em **OTC** agora. Este robô lê o mercado real — **não opere** se o par na corretora estiver escrito *(OTC)*!")
+    st.warning(f"⚠️ **ALERTA DE HORÁRIO ({hora_atual}):** A IQ Option provavelmente está em **OTC** agora. Não opere se o ativo estiver escrito *(OTC)* na corretora!")
 else:
-    st.success(f"✅ **HORÁRIO DE MERCADO ABERTO ({hora_atual}):** Verifique na IQ Option se o ativo **BTC/USD** está sem a sigla *(OTC)* antes de entrar.")
+    st.success(f"✅ **MERCADO ABERTO ({hora_atual}):** Confira na IQ Option se o ativo está sem *(OTC)* antes de entrar.")
 
-st.divider()
-
-if st.button("🚀 ANALISAR ENTRADA PARA PRÓXIMA VELA (M5)", use_container_width=True):
-    with st.spinner("Cruzando gráfico M5 da Binance, RSI, Médias e Notícias..."):
-        dados = obter_dados_mercado()
+if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_width=True, type="primary"):
+    with st.spinner("Varrendo gráficos M5 na Binance e cruzando com Inteligência Artificial..."):
+        dados = obter_dados_todas_moedas()
         noticias = obter_noticias()
-        parecer = analisar_com_ia(dados, noticias)
+        analise_texto = analisar_mercado_completo(dados, noticias)
         
-        match_conf = re.search(r"CONFIANCA:\s*(\d+)", parecer)
-        confianca = int(match_conf.group(1)) if match_conf else 0
+        st.divider()
+        st.subheader("📊 Painel de Cotações & Indicadores ao Vivo (M5)")
         
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Preço BTC", f"${dados['preco_atual']}", f"{dados['variacao_5m']}%")
-        c2.metric("RSI (14)", dados['rsi'])
-        c3.metric("EMA 9", f"${dados['ema_9']}")
-        c4.metric("EMA 21", f"${dados['ema_21']}")
-        
-        st.subheader("🎯 Resultado da Varredura")
-        
-        if confianca >= 75 and ("COMPRA" in parecer or "VENDA" in parecer):
-            st.success(f"🔥 **SINAL LIBERADO (Confiança: {confianca}%)**")
-            st.markdown(f"```\n{parecer}\n```")
-            st.info("⏱️ **Como entrar na IQ Option:** Aguarde a vela atual de 5 minutos terminar e entre na abertura da próxima vela com tempo de expiração de **5 minutos**.")
-        else:
-            st.error(f"🛑 **ENTRADA BLOQUEADA PELA TRAVA DE SEGURANÇA (Confiança: {confianca}%)**")
-            st.markdown(f"```\n{parecer}\n```")
-            st.write("A IA detectou baixa probabilidade ou falta de confluência. Aguarde alguns minutos e clique para analisar novamente.")
+        # Cria 4 colunas lado a lado (ou empilhadas no celular)
+        colunas = st.columns(4)
+        for idx, (nome, d) in enumerate(dados.items()):
+            with colunas[idx]:
+                st.metric(
+                    label=nome,
+                    value=f"${d['preco']}",
+                    delta=f"{d['variacao']}% (5m)"
+                )
+                st.caption(f"RSI: **{d['rsi']}** | {d['tendencia_ema'].split()[0]}")
 
-        with st.expander("📰 Ver manchetes lidas nesta análise"):
+        st.divider()
+        st.subheader("🧠 Veredito da IA — Melhores Entradas M5")
+
+        # Separa os blocos de cada moeda retornados pela IA
+        blocos = [b.strip() for b in analise_texto.split("---") if b.strip()]
+        
+        encontrou_boa = False
+        for bloco in blocos:
+            match_conf = re.search(r"CONFIANCA:\s*(\d+)", bloco)
+            confianca = int(match_conf.group(1)) if match_conf else 0
+            
+            is_entrada = ("COMPRA" in bloco or "VENDA" in bloco) and confianca >= 75
+            
+            if is_entrada:
+                encontrou_boa = True
+                st.success(f"🔥 **ENTRADA BOA LIBERADA ({confianca}% de Confiança)**\n\n{bloco}")
+            else:
+                st.info(f"⏳ **FILTRADO / AGUARDAR ({confianca}% de Confiança)**\n\n{bloco}")
+
+        if encontrou_boa:
+            st.warning("⏱️ **Instrução IQ Option:** Entre apenas na moeda com tarjeta **VERDE**, na abertura da próxima vela de 5 minutos, com expiração de **5 minutos**.")
+
+        with st.expander("📰 Manchetes analisadas nesta varredura"):
             st.write(noticias)
-    
+            

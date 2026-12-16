@@ -17,10 +17,10 @@ GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=GEMINI_API_KEY)
 
 MOEDAS = {
-    "Bitcoin (BTC/USD)": "BTC/USDT",
-    "Ethereum (ETH/USD)": "ETH/USDT",
-    "Ripple (XRP/USD)": "XRP/USDT",
-    "Dogecoin (DOGE/USD)": "DOGE/USDT"
+    "Bitcoin (BTC/USD)": "BTC/USD",
+    "Ethereum (ETH/USD)": "ETH/USD",
+    "Ripple (XRP/USD)": "XRP/USD",
+    "Dogecoin (DOGE/USD)": "DOGE/USD"
 }
 
 # --- VERIFICAÇÃO DE HORÁRIO (ALERTA OTC) ---
@@ -44,9 +44,9 @@ def calcular_rsi(series, period=14):
     rs = ema_gain / ema_loss
     return 100 - (100 / (1 + rs))
 
-# --- COLETA DE DADOS DE TODAS AS MOEDAS ---
+# --- COLETA DE DADOS DE TODAS AS MOEDAS (VIA KRAKEN - SEM BLOQUEIO) ---
 def obter_dados_todas_moedas():
-    exchange = ccxt.binance()
+    exchange = ccxt.kraken()
     relatorio = {}
     
     for nome, par in MOEDAS.items():
@@ -61,7 +61,6 @@ def obter_dados_todas_moedas():
         anterior = df.iloc[-2]
         variacao_5m = ((ultima['close'] - anterior['close']) / anterior['close']) * 100
         
-        # Define casas decimais adequadas para cada moeda
         casas = 4 if "XRP" in par or "DOGE" in par else 2
         
         relatorio[nome] = {
@@ -78,7 +77,7 @@ def obter_dados_todas_moedas():
 def obter_noticias():
     feed = feedparser.parse("https://cointelegraph.com.br")
     manchetes = [entry.title for entry in feed.entries[:6]]
-    return "\n- ".join(manchetes)
+    return "\n- ".join(manchetes) if manchetes else "Sem notícias críticas no momento."
 
 # --- ANÁLISE CONJUNTA DE PONTA A PONTA COM IA ---
 def analisar_mercado_completo(dados_moedas, noticias):
@@ -126,7 +125,7 @@ else:
     st.success(f"✅ **MERCADO ABERTO ({hora_atual}):** Confira na IQ Option se o ativo está sem *(OTC)* antes de entrar.")
 
 if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_width=True, type="primary"):
-    with st.spinner("Varrendo gráficos M5 na Binance e cruzando com Inteligência Artificial..."):
+    with st.spinner("Varrendo gráficos M5 e cruzando com Inteligência Artificial..."):
         dados = obter_dados_todas_moedas()
         noticias = obter_noticias()
         analise_texto = analisar_mercado_completo(dados, noticias)
@@ -134,7 +133,6 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
         st.divider()
         st.subheader("📊 Painel de Cotações & Indicadores ao Vivo (M5)")
         
-        # Cria 4 colunas lado a lado (ou empilhadas no celular)
         colunas = st.columns(4)
         for idx, (nome, d) in enumerate(dados.items()):
             with colunas[idx]:
@@ -148,7 +146,6 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
         st.divider()
         st.subheader("🧠 Veredito da IA — Melhores Entradas M5")
 
-        # Separa os blocos de cada moeda retornados pela IA
         blocos = [b.strip() for b in analise_texto.split("---") if b.strip()]
         
         encontrou_boa = False
@@ -169,4 +166,4 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
 
         with st.expander("📰 Manchetes analisadas nesta varredura"):
             st.write(noticias)
-            
+        

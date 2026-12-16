@@ -3,15 +3,15 @@ import ccxt
 import pandas as pd
 import feedparser
 from google import genai
-from datetime import datetime
+from datetime import datetime, timedelta
 import pytz
 import re
 import time
 
 # --- CONFIGURAÇÃO DA PÁGINA WEB ---
-st.set_page_config(page_title="Ultra Radar Sniper IA — M5", page_icon="⚡", layout="wide")
-st.title("⚡ Ultra Radar Sniper IA — IQ Option (M5)")
-st.caption("Varredura Profunda: Bitcoin • Ethereum • Solana • Ripple (XRP) • Dogecoin")
+st.set_page_config(page_title="Ultra Radar Sniper M5 — Sincronizado", page_icon="⏱️", layout="wide")
+st.title("⏱️ Ultra Radar Sniper M5 — Sincronizado com a Vela")
+st.caption("Disparo automático 15s antes da abertura da próxima vela de 5 minutos • BTC • ETH • SOL • XRP • DOGE")
 
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 client = genai.Client(api_key=GEMINI_API_KEY)
@@ -24,6 +24,15 @@ MOEDAS = {
     "Dogecoin (DOGE/USD)": "DOGE/USD"
 }
 
+# --- ALERTA SONORO NO NAVEGADOR ---
+def tocar_alerta_sonoro():
+    som_html = """
+    <audio autoplay>
+        <source src="https://google.com" type="audio/ogg">
+    </audio>
+    """
+    st.markdown(som_html, unsafe_allow_html=True)
+
 # --- VERIFICAÇÃO DE HORÁRIO (ALERTA OTC) ---
 def verificar_mercado_aberto():
     fuso_br = pytz.timezone('America/Sao_Paulo')
@@ -31,12 +40,31 @@ def verificar_mercado_aberto():
     dia_semana = agora.weekday()
     hora = agora.hour
     if dia_semana >= 5 or (hora >= 18 or hora < 8):
-        return False, agora.strftime("%d/%m %H:%M:%S")
-    return True, agora.strftime("%d/%m %H:%M:%S")
+        return False, agora
+    return True, agora
+
+# --- CÁLCULO DO PRÓXIMO FECHAMENTO DE VELA M5 ---
+def segundos_para_gatilho_m5():
+    fuso_br = pytz.timezone('America/Sao_Paulo')
+    agora = datetime.now(fuso_br)
+    
+    # Descobre o minuto do próximo fechamento múltiplo de 5 (05, 10, 15, 20...)
+    minutos_faltando = 5 - (agora.minute % 5)
+    proximo_fechamento = (agora + timedelta(minutes=minutos_faltando)).replace(second=0, microsecond=0)
+    
+    # O gatilho dispara 20 segundos antes do fechamento (para entregar o sinal 15s antes)
+    horario_gatilho = proximo_fechamento - timedelta(seconds=20)
+    
+    # Se já passou dos 40s do minuto final da vela, aponta para a próxima vela de 5m
+    if agora >= horario_gatilho:
+        horario_gatilho += timedelta(minutes=5)
+        proximo_fechamento += timedelta(minutes=5)
+        
+    espera_segundos = (horario_gatilho - agora).total_seconds()
+    return max(0, int(espera_segundos)), proximo_fechamento.strftime("%H:%M:%S")
 
 # --- CÁLCULO DE INDICADORES INSTITUCIONAIS ---
 def calcular_indicadores(df):
-    # 1. RSI (14)
     delta = df['close'].diff()
     gain = delta.clip(lower=0)
     loss = -1 * delta.clip(upper=0)
@@ -45,23 +73,19 @@ def calcular_indicadores(df):
     rs = ema_gain / ema_loss
     df['RSI'] = 100 - (100 / (1 + rs))
 
-    # 2. Médias Móveis Exponenciais (EMA 9 e 21)
     df['EMA_9'] = df['close'].ewm(span=9, adjust=False).mean()
     df['EMA_21'] = df['close'].ewm(span=21, adjust=False).mean()
 
-    # 3. Bandas de Bollinger (20, 2) - Detecta esticamento extremo
     df['BB_MID'] = df['close'].rolling(window=20).mean()
     df['BB_STD'] = df['close'].rolling(window=20).std()
     df['BB_UP'] = df['BB_MID'] + (df['BB_STD'] * 2)
     df['BB_LOW'] = df['BB_MID'] - (df['BB_STD'] * 2)
 
-    # 4. MACD (12, 26, 9) - Momentum de reversão
     ema12 = df['close'].ewm(span=12, adjust=False).mean()
     ema26 = df['close'].ewm(span=26, adjust=False).mean()
     df['MACD'] = ema12 - ema26
     df['MACD_SIGNAL'] = df['MACD'].ewm(span=9, adjust=False).mean()
 
-    # 5. Volume Relativo (Compara volume atual com a média das últimas 20 velas)
     df['VOL_MEDIA'] = df['volume'].rolling(window=20).mean()
     return df
 
@@ -80,7 +104,6 @@ def obter_dados_ultra():
         variacao_5m = ((u['close'] - ant['close']) / ant['close']) * 100
         casas = 4 if ("XRP" in par or "DOGE" in par) else 2
         
-        # Posição nas Bandas de Bollinger
         if u['close'] >= u['BB_UP']:
             pos_bb = "ROMPENDO TOPO (Sobrecompra Extrema - Alerta Venda)"
         elif u['close'] <= u['BB_LOW']:
@@ -88,7 +111,6 @@ def obter_dados_ultra():
         else:
             pos_bb = "DENTRO DO CANAL (Normal)"
 
-        # Força do Volume
         vol_ratio = round(u['volume'] / u['VOL_MEDIA'], 2) if u['VOL_MEDIA'] > 0 else 1.0
         
         relatorio[nome] = {
@@ -124,7 +146,8 @@ def analisar_ultra_ia(dados_moedas, noticias):
 
     prompt = f"""
     Você é um algoritmo institucional de elite para Opções Binárias M5 (IQ Option).
-    Sua missão é vasculhar as 5 criptomoedas abaixo (BTC, ETH, SOL, XRP, DOGE), cruzar RSI, Bandas de Bollinger, MACD, Médias Móveis, Volume e Notícias, e ESCOLHER A MELHOR OPORTUNIDADE DO MOMENTO.
+    A vela atual de 5 minutos está prestes a fechar em 15 segundos.
+    Vasculhe BTC, ETH, SOL, XRP e DOGE cruzando RSI, Bandas de Bollinger, MACD, Médias Móveis, Volume e Notícias, e ESCOLHA A MELHOR ENTRADA PARA A PRÓXIMA VELA M5.
 
     DADOS PROFUNDOS EM TEMPO REAL (M5):
     {resumo_tecnico}
@@ -133,14 +156,14 @@ def analisar_ultra_ia(dados_moedas, noticias):
     - {noticias}
 
     Regras de Decisão:
-    1. Compare todas as 5 moedas e escolha a que tem maior confluência técnica real para a próxima vela de 5 minutos.
-    2. Só dê CONFIANCA acima de 75% se houver alinhamento claro (ex: RSI extremo + toque na Banda de Bollinger + confirmação de MACD/Volume). Se o mercado estiver lateralizado/neutro, mantenha a confiança abaixo de 70% e mande AGUARDAR.
+    1. Escolha a moeda com maior confluência técnica real para a abertura da próxima vela de 5 minutos.
+    2. Só dê CONFIANCA acima de 75% se houver alinhamento claro (ex: RSI extremo + toque na Banda de Bollinger + confirmação de MACD/Volume). Caso contrário, mantenha abaixo de 70% e mande AGUARDAR.
 
     Responda EXATAMENTE neste formato (sem texto extra):
     MELHOR_MOEDA: [Nome exato da melhor moeda escolhida]
     ACAO: [COMPRA / VENDA / AGUARDAR]
     CONFIANCA: [Apenas número de 0 a 100]%
-    GATILHO: [Explicação técnica direta em 2 linhas dizendo por que essa foi a escolhida]
+    GATILHO: [Explicação técnica direta em 2 linhas]
     RANKING_GERAL: [Resumo de 1 linha das outras 4 moedas]
     """
     
@@ -151,64 +174,68 @@ def analisar_ultra_ia(dados_moedas, noticias):
     return resposta.text
 
 # --- PAINEL VISUAL DO SITE ---
-mercado_aberto, hora_atual = verificar_mercado_aberto()
+mercado_aberto, agora_br = verificar_mercado_aberto()
+hora_str = agora_br.strftime("%d/%m %H:%M:%S")
 
 if not mercado_aberto:
-    st.warning(f"⚠️ **ALERTA OTC ({hora_atual}):** Horário provável de OTC na IQ Option. Use apenas para acompanhar o radar — **não opere** se estiver escrito *(OTC)*!")
+    st.warning(f"⚠️ **ALERTA OTC ({hora_str}):** Horário provável de OTC na IQ Option. Não opere se estiver escrito *(OTC)*!")
 else:
-    st.success(f"✅ **MERCADO ABERTO ({hora_atual}):** Ativos reais disponíveis na IQ Option (confira se não tem OTC).")
+    st.success(f"✅ **MERCADO ABERTO ({hora_str}):** Ativos reais disponíveis na IQ Option (confira se não tem OTC).")
 
-# Controle de Modo Automático ou Manual
-col_btn1, col_btn2 = st.columns([2, 1])
-with col_btn1:
-    executar_manual = st.button("⚡ CAÇAR MELHOR ENTRADA AGORA (5 MOEDAS)", use_container_width=True, type="primary")
-with col_btn2:
-    modo_auto = st.toggle("🔄 Radar Automático (60s)", value=False)
+col1, col2 = st.columns([2, 1])
+with col1:
+    executar_agora = st.button("⚡ TESTAR VARREDURA IMEDIATA AGORA", use_container_width=True)
+with col2:
+    piloto_m5 = st.toggle("⏱️ Piloto Automático Sincronizado M5 (15s antes)", value=False)
 
-if executar_manual or modo_auto:
-    with st.spinner("Inteligência Ultra varrendo BTC, ETH, SOL, XRP e DOGE (RSI + Bollinger + MACD + Volume)..."):
+# --- EXECUÇÃO SINCRONIZADA ---
+if piloto_m5:
+    segundos_espera, hora_vela = segundos_para_gatilho_m5()
+    if segundos_espera > 2:
+        st.info(f"⏳ **Radar Sincronizado Ativo!** Aguardando o fechamento da vela atual. A varredura automática vai disparar **15 segundos antes das {hora_vela}** (faltam **{segundos_espera} segundos**)...")
+        barra = st.progress(0)
+        for i in range(segundos_espera):
+            time.sleep(1)
+            progresso = min(100, int(((i + 1) / segundos_espera) * 100))
+            barra.progress(progresso)
+        st.rerun()
+
+if executar_agora or piloto_m5:
+    with st.spinner("⚡ Analisando fechamento da vela M5 nas 5 moedas..."):
         dados = obter_dados_ultra()
         noticias = obter_noticias()
         
         try:
             veredito = analisar_ultra_ia(dados, noticias)
-            
             match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
             confianca = int(match_conf.group(1)) if match_conf else 0
-            
             is_sinal_forte = ("COMPRA" in veredito or "VENDA" in veredito) and confianca >= 75
 
             st.divider()
-            st.subheader("🎯 Alvo Selecionado pela Inteligência Ultra")
+            st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
 
             if is_sinal_forte:
-                st.success(f"🚨 **OPORTUNIDADE SNIPER DETECTADA — CONFIANÇA: {confianca}%**")
+                tocar_alerta_sonoro()
+                st.success(f"🚨 **SINAL SNIPER LIBERADO (CONFIANÇA: {confianca}%) — ENTRE NA VIRADA DA VELA!**")
                 st.markdown(f"```\n{veredito}\n```")
-                st.info("⏱️ **COMO EXECUTAR NA IQ OPTION:** Abra imediatamente a moeda indicada acima, espere o relógio da vela atual de 5 minutos zerar e clique na abertura da nova vela com expiração para **5 minutos**.")
+                st.info("⏱️ **AÇÃO IMEDIATA:** Abra a moeda indicada na IQ Option e clique assim que o relógio virar o minuto múltiplo de 5 (expiração de **5 minutos**).")
             else:
-                st.warning(f"🛡️ **PROTEÇÃO DE BANCA ATIVA — NENHUMA ENTRADA CLARA AGORA (Máx: {confianca}%)**")
+                st.warning(f"🛡️ **PROTEÇÃO DE BANCA — SEM ENTRADA CLARA PARA ESTA VELA (Máx: {confianca}%)**")
                 st.markdown(f"```\n{veredito}\n```")
-                st.caption("O algoritmo varreu as 5 moedas e bloqueou entradas fracas. Deixe o Radar Automático ligado para ele avisar assim que surgir um padrão forte.")
 
         except Exception as e:
             st.error(f"⚠️ Erro na análise: `{e}`")
 
         st.divider()
-        st.subheader("📊 Raio-X Técnico das 5 Moedas (M5)")
-        
+        st.subheader("📊 Raio-X das 5 Moedas no Fechamento (M5)")
         cols = st.columns(5)
         for idx, (nome, d) in enumerate(dados.items()):
             with cols[idx]:
                 st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
                 st.caption(f"RSI: **{d['rsi']}** | Vol: **{d['volume_forca']}**")
-                st.caption(f"MACD: {d['macd_status'].split()[0]}")
 
-        with st.expander("📰 Manchetes e Bollingers detalhados"):
-            st.write(noticias)
-            st.json(dados)
-
-    # Se o Radar Automático estiver ligado, espera 60 segundos e varre de novo sozinho
-    if modo_auto:
-        time.sleep(60)
+    # Se o piloto automático estiver ligado, espera virar a vela e já começa a contar para a próxima
+    if piloto_m5:
+        time.sleep(22)
         st.rerun()
-    
+        

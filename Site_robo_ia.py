@@ -58,7 +58,7 @@ def segundos_gatilho():
     return max(0, int((gatilho - agora).total_seconds())), prox.strftime("%H:%M:%S")
 
 def obter_dados():
-    ex = ccxt.kraken()
+    ex = ccxt.kraken({'enableRateLimit': True})
     res = {}
     for nome, par in MOEDAS.items():
         df = pd.DataFrame(ex.fetch_ohlcv(par, timeframe='5m', limit=50), columns=['t','o','h','l','c','v'])
@@ -107,20 +107,17 @@ auto = c2.toggle("⏱️ Piloto Automatico M5 (15s antes)", value=False)
 if auto:
     esp, hv = segundos_gatilho()
     if esp > 2:
-        st.info(f"⏳ Disparando **15s antes das {hv}** (faltam **{esp}s**)...")
-        b = st.progress(0)
-        for i in range(esp):
-            time.sleep(1)
-            b.progress(min(100, int(((i+1)/esp)*100)))
+        st.info(f"⏳ **Aguardando fechamento da vela das {hv}** (faltam **{esp}s**)... Acompanhe no cronometro acima.")
+        time.sleep(esp)
         st.rerun()
 
 if btn or auto:
     caixa = st.empty()
     with caixa.container():
         with st.spinner("⚡ Analisando as 5 moedas..."):
-            dados = obter_dados()
-            noti = " | ".join([e.title for e in feedparser.parse("https://cointelegraph.com.br").entries[:4]])
             try:
+                dados = obter_dados()
+                noti = " | ".join([e.title for e in feedparser.parse("https://cointelegraph.com.br").entries[:4]])
                 ver = analisar_ia(dados, noti)
                 m = re.search(r"CONFIANCA:\s*(\d+)", ver)
                 conf = int(m.group(1)) if m else 0
@@ -131,17 +128,15 @@ if btn or auto:
                 else:
                     st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA ({conf}%)**")
                 st.code(ver)
+
+                cols = st.columns(5)
+                for i, (k, v) in enumerate(dados.items()):
+                    cols[i].metric(k.split()[0], f"${v['preco']}", f"{v['var']}%")
+                    cols[i].caption(f"RSI: {v['rsi']} | {v['ema']}")
             except Exception as e:
-                st.error(f"Erro: {e}")
+                st.error(f"⚠️ Falha temporaria na consulta: {e}")
 
-            cols = st.columns(5)
-            for i, (k, v) in enumerate(dados.items()):
-                cols[i].metric(k.split()[0], f"${v['preco']}", f"{v['var']}%")
-                cols[i].caption(f"RSI: {v['rsi']} | {v['ema']}")
-
-        av = st.empty()
-        for s in range(30, 0, -1):
-            av.caption(f"🧹 Este sinal apaga em **{s}s** para evitar entrada atrasada...")
-            time.sleep(1)
+        time.sleep(30)
     caixa.empty()
     st.rerun()
+      

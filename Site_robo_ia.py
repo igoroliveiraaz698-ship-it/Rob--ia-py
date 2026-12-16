@@ -196,7 +196,6 @@ if executar_agora or piloto_m5:
                 veredito = analisar_ultra_ia(dados, noticias)
                 match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
                 confianca = int(match_conf.group(1)) if match_conf else 0
-                
                 is_compra = ("COMPRA" in veredito) and confianca >= 75
                 is_venda = ("VENDA" in veredito) and confianca >= 75
 
@@ -221,9 +220,9 @@ if executar_agora or piloto_m5:
             for idx, (nome, d) in enumerate(dados.items()):
                 with cols[idx]:
                     st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
-    st.caption(f"RSI: {d['rsi']} | Vol: {d['volume_forca']}")
-aviso_validade = st.empty()
-for seg_rest in range(30, 0, -1):
+                    st.caption(f"RSI: **{d['rsi']}** | Vol: **{d['volume_forca']}**")
+
+                g_rest in range(30, 0, -1):
 aviso_validade.caption(f"🧹 Este sinal expira e sera apagado automaticamente em {seg_rest} segundos...")
 time.sleep(1)
 painel_resultado.empty()

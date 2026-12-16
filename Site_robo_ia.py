@@ -13,7 +13,7 @@ st.title("🎯 Scanner Sniper IA — IQ Option (M5)")
 st.caption("Varredura simultânea em tempo real: Bitcoin (BTC) • Ethereum (ETH) • Ripple (XRP) • Dogecoin (DOGE)")
 
 # Puxa a chave escondida nos Secrets do Streamlit
-GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
+GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 client = genai.Client(api_key=GEMINI_API_KEY)
 
 MOEDAS = {
@@ -44,7 +44,7 @@ def calcular_rsi(series, period=14):
     rs = ema_gain / ema_loss
     return 100 - (100 / (1 + rs))
 
-# --- COLETA DE DADOS DE TODAS AS MOEDAS (VIA KRAKEN - SEM BLOQUEIO) ---
+# --- COLETA DE DADOS DE TODAS AS MOEDAS ---
 def obter_dados_todas_moedas():
     exchange = ccxt.kraken()
     relatorio = {}
@@ -128,7 +128,6 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
     with st.spinner("Varrendo gráficos M5 e cruzando com Inteligência Artificial..."):
         dados = obter_dados_todas_moedas()
         noticias = obter_noticias()
-        analise_texto = analisar_mercado_completo(dados, noticias)
         
         st.divider()
         st.subheader("📊 Painel de Cotações & Indicadores ao Vivo (M5)")
@@ -146,24 +145,29 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
         st.divider()
         st.subheader("🧠 Veredito da IA — Melhores Entradas M5")
 
-        blocos = [b.strip() for b in analise_texto.split("---") if b.strip()]
-        
-        encontrou_boa = False
-        for bloco in blocos:
-            match_conf = re.search(r"CONFIANCA:\s*(\d+)", bloco)
-            confianca = int(match_conf.group(1)) if match_conf else 0
+        try:
+            analise_texto = analisar_mercado_completo(dados, noticias)
+            blocos = [b.strip() for b in analise_texto.split("---") if b.strip()]
             
-            is_entrada = ("COMPRA" in bloco or "VENDA" in bloco) and confianca >= 75
-            
-            if is_entrada:
-                encontrou_boa = True
-                st.success(f"🔥 **ENTRADA BOA LIBERADA ({confianca}% de Confiança)**\n\n{bloco}")
-            else:
-                st.info(f"⏳ **FILTRADO / AGUARDAR ({confianca}% de Confiança)**\n\n{bloco}")
+            encontrou_boa = False
+            for bloco in blocos:
+                match_conf = re.search(r"CONFIANCA:\s*(\d+)", bloco)
+                confianca = int(match_conf.group(1)) if match_conf else 0
+                
+                is_entrada = ("COMPRA" in bloco or "VENDA" in bloco) and confianca >= 75
+                
+                if is_entrada:
+                    encontrou_boa = True
+                    st.success(f"🔥 **ENTRADA BOA LIBERADA ({confianca}% de Confiança)**\n\n{bloco}")
+                else:
+                    st.info(f"⏳ **FILTRADO / AGUARDAR ({confianca}% de Confiança)**\n\n{bloco}")
 
-        if encontrou_boa:
-            st.warning("⏱️ **Instrução IQ Option:** Entre apenas na moeda com tarjeta **VERDE**, na abertura da próxima vela de 5 minutos, com expiração de **5 minutos**.")
+            if encontrou_boa:
+                st.warning("⏱️ **Instrução IQ Option:** Entre apenas na moeda com tarjeta **VERDE**, na abertura da próxima vela de 5 minutos, com expiração de **5 minutos**.")
+
+        except Exception as e:
+            st.error(f"⚠️ **Erro na chave da IA:** Gere uma chave nova no Google AI Studio e atualize em Secrets.\n\nDetalhe técnico: `{e}`")
 
         with st.expander("📰 Manchetes analisadas nesta varredura"):
             st.write(noticias)
-        
+    

@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import ccxt
 import pandas as pd
 import feedparser
@@ -9,9 +10,54 @@ import re
 import time
 
 # --- CONFIGURAÇÃO DA PÁGINA WEB ---
-st.set_page_config(page_title="Ultra Radar Sniper M5 — Sincronizado", page_icon="⏱️", layout="wide")
+st.set_page_config(page_title="Ultra Radar Sniper M5 — Ao Vivo", page_icon="⏱️", layout="wide")
 st.title("⏱️ Ultra Radar Sniper M5 — Sincronizado com a Vela")
-st.caption("Disparo automático 15s antes da abertura da próxima vela de 5 minutos • BTC • ETH • SOL • XRP • DOGE")
+
+# --- RELÓGIO DIGITAL AO VIVO + CRONÔMETRO DA VELA M5 ---
+relogio_html = """
+<div style="background: #0e1117; border: 1px solid #262730; border-radius: 12px; padding: 14px; display: flex; justify-content: space-around; align-items: center; font-family: 'Courier New', monospace; color: #ffffff; margin-bottom: 10px;">
+    <div style="text-align: center;">
+        <div style="font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px;">Horário Oficial (Brasília)</div>
+        <div id="relogio-vivo" style="font-size: 26px; font-weight: bold; color: #00e676;">--:--:--</div>
+    </div>
+    <div style="width: 1px; height: 35px; background: #262730;"></div>
+    <div style="text-align: center;">
+        <div style="font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px;">Fechamento Vela M5</div>
+        <div id="contador-vela" style="font-size: 26px; font-weight: bold; color: #ffab00;">--:--</div>
+    </div>
+</div>
+
+<script>
+function atualizarRelogio() {
+    const agora = new Date();
+    const opcoes = { timeZone: 'America/Sao_Paulo', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' };
+    const horaStr = agora.toLocaleTimeString('pt-BR', opcoes);
+    document.getElementById('relogio-vivo').innerText = horaStr;
+
+    const partes = horaStr.split(':');
+    const min = parseInt(partes[1], 10);
+    const seg = parseInt(partes[2], 10);
+
+    const minRestantes = 4 - (min % 5);
+    const segRestantes = 59 - seg;
+    const totalSeg = (minRestantes * 60) + segRestantes;
+
+    const mFormat = String(minRestantes).padStart(2, '0');
+    const sFormat = String(segRestantes).padStart(2, '0');
+    const elContador = document.getElementById('contador-vela');
+    elContador.innerText = mFormat + ":" + sFormat;
+
+    if (totalSeg <= 20) {
+        elContador.style.color = "#ff3b30";
+    } else {
+        elContador.style.color = "#ffab00";
+    }
+}
+setInterval(atualizarRelogio, 1000);
+atualizarRelogio();
+</script>
+"""
+components.html(relogio_html, height=95)
 
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 client = genai.Client(api_key=GEMINI_API_KEY)
@@ -48,14 +94,10 @@ def segundos_para_gatilho_m5():
     fuso_br = pytz.timezone('America/Sao_Paulo')
     agora = datetime.now(fuso_br)
     
-    # Descobre o minuto do próximo fechamento múltiplo de 5 (05, 10, 15, 20...)
     minutos_faltando = 5 - (agora.minute % 5)
     proximo_fechamento = (agora + timedelta(minutes=minutos_faltando)).replace(second=0, microsecond=0)
-    
-    # O gatilho dispara 20 segundos antes do fechamento (para entregar o sinal 15s antes)
     horario_gatilho = proximo_fechamento - timedelta(seconds=20)
     
-    # Se já passou dos 40s do minuto final da vela, aponta para a próxima vela de 5m
     if agora >= horario_gatilho:
         horario_gatilho += timedelta(minutes=5)
         proximo_fechamento += timedelta(minutes=5)
@@ -192,7 +234,7 @@ with col2:
 if piloto_m5:
     segundos_espera, hora_vela = segundos_para_gatilho_m5()
     if segundos_espera > 2:
-        st.info(f"⏳ **Radar Sincronizado Ativo!** Aguardando o fechamento da vela atual. A varredura automática vai disparar **15 segundos antes das {hora_vela}** (faltam **{segundos_espera} segundos**)...")
+        st.info(f"⏳ **Radar Sincronizado Ativo!** A varredura automática vai disparar **15 segundos antes das {hora_vela}** (faltam **{segundos_espera} segundos**)...")
         barra = st.progress(0)
         for i in range(segundos_espera):
             time.sleep(1)
@@ -207,35 +249,4 @@ if executar_agora or piloto_m5:
         
         try:
             veredito = analisar_ultra_ia(dados, noticias)
-            match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
-            confianca = int(match_conf.group(1)) if match_conf else 0
-            is_sinal_forte = ("COMPRA" in veredito or "VENDA" in veredito) and confianca >= 75
-
-            st.divider()
-            st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
-
-            if is_sinal_forte:
-                tocar_alerta_sonoro()
-                st.success(f"🚨 **SINAL SNIPER LIBERADO (CONFIANÇA: {confianca}%) — ENTRE NA VIRADA DA VELA!**")
-                st.markdown(f"```\n{veredito}\n```")
-                st.info("⏱️ **AÇÃO IMEDIATA:** Abra a moeda indicada na IQ Option e clique assim que o relógio virar o minuto múltiplo de 5 (expiração de **5 minutos**).")
-            else:
-                st.warning(f"🛡️ **PROTEÇÃO DE BANCA — SEM ENTRADA CLARA PARA ESTA VELA (Máx: {confianca}%)**")
-                st.markdown(f"```\n{veredito}\n```")
-
-        except Exception as e:
-            st.error(f"⚠️ Erro na análise: `{e}`")
-
-        st.divider()
-        st.subheader("📊 Raio-X das 5 Moedas no Fechamento (M5)")
-        cols = st.columns(5)
-        for idx, (nome, d) in enumerate(dados.items()):
-            with cols[idx]:
-                st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
-                st.caption(f"RSI: **{d['rsi']}** | Vol: **{d['volume_forca']}**")
-
-    # Se o piloto automático estiver ligado, espera virar a vela e já começa a contar para a próxima
-    if piloto_m5:
-        time.sleep(22)
-        st.rerun()
-        
+            

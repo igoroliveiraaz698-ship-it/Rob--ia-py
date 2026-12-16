@@ -130,3 +130,4 @@ if st.button("🚀 ANALISAR ENTRADA PARA PRÓXIMA VELA (M5)", use_container_widt
 
         with st.expander("📰 Ver manchetes lidas nesta análise"):
             st.write(noticias)
+            

@@ -23,19 +23,6 @@ MOEDAS = {
     "Dogecoin (DOGE/USD)": "DOGE/USD"
 }
 
-# --- DESCOBRE AUTOMATICAMENTE O MODELO ATIVO NA SUA CONTA ---
-def obter_modelo_disponivel():
-    modelos_ativos = []
-    for m in client.models.list():
-        nome = m.name.replace("models/", "")
-        if "gemini" in nome and "embedding" not in nome and "imagen" not in nome:
-            modelos_ativos.append(nome)
-    # Dá preferência aos modelos flash por serem mais rápidos
-    for nome in modelos_ativos:
-        if "flash" in nome:
-            return nome
-    return modelos_ativos[0] if modelos_ativos else "gemini-2.5-flash"
-
 # --- VERIFICAÇÃO DE HORÁRIO (ALERTA OTC) ---
 def verificar_mercado_aberto():
     fuso_br = pytz.timezone('America/Sao_Paulo')
@@ -123,11 +110,9 @@ def analisar_mercado_completo(dados_moedas, noticias):
     ---
     """
     
-    modelo_escolhido = obter_modelo_disponivel()
-        resposta = client.models.generate_content(
+    resposta = client.models.generate_content(
         model="gemini-3.5-flash-lite",
         contents=prompt,
-        )
     )
     return resposta.text
 
@@ -185,4 +170,4 @@ if st.button("🚀 ESCANEAR BTC, ETH, XRP E DOGE AGORA (M5)", use_container_widt
 
         with st.expander("📰 Manchetes analisadas nesta varredura"):
             st.write(noticias)
-        
+    

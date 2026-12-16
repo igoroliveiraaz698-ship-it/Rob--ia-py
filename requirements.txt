@@ -1,7 +1,6 @@
 streamlit
 ccxt
 pandas
-pandas_ta
 feedparser
 google-genai
 pytz

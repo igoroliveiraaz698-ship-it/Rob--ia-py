@@ -1,7 +1,6 @@
 import streamlit as st
 import ccxt
 import pandas as pd
-import pandas_ta as ta
 import feedparser
 from google import genai
 from datetime import datetime
@@ -12,8 +11,8 @@ import re
 st.set_page_config(page_title="Sniper IA - IQ Option M5", page_icon="🎯", layout="wide")
 st.title("🎯 Terminal Sniper IA — BTC/USD (Modo IQ Option M5)")
 
-# Cole sua chave do Google AI Studio dentro das aspas abaixo:
-GEMINI_API_KEY = "SUA_CHAVE_GEMINI_AQUI"
+# Puxa a chave escondida nos Secrets do Streamlit
+GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"]
 client = genai.Client(api_key=GEMINI_API_KEY)
 
 # --- VERIFICAÇÃO DE HORÁRIO (ALERTA OTC) ---
@@ -23,10 +22,19 @@ def verificar_mercado_aberto():
     dia_semana = agora.weekday() # 0 = Segunda, 5 = Sábado, 6 = Domingo
     hora = agora.hour
 
-    # Finais de semana ou madrugada geralmente são OTC na IQ Option
     if dia_semana >= 5 or (hora >= 18 or hora < 8):
         return False, agora.strftime("%d/%m %H:%M")
     return True, agora.strftime("%d/%m %H:%M")
+
+# --- CÁLCULO PURO DE RSI ---
+def calcular_rsi(series, period=14):
+    delta = series.diff()
+    gain = delta.clip(lower=0)
+    loss = -1 * delta.clip(upper=0)
+    ema_gain = gain.ewm(com=period - 1, adjust=False).mean()
+    ema_loss = loss.ewm(com=period - 1, adjust=False).mean()
+    rs = ema_gain / ema_loss
+    return 100 - (100 / (1 + rs))
 
 # --- COLETA DE DADOS TÉCNICOS (M5) ---
 def obter_dados_mercado():
@@ -34,10 +42,10 @@ def obter_dados_mercado():
     velas = exchange.fetch_ohlcv('BTC/USDT', timeframe='5m', limit=100)
     df = pd.DataFrame(velas, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
     
-    # Indicadores Técnicos calibrados para M5
-    df['RSI'] = ta.rsi(df['close'], length=14)
-    df['EMA_9'] = ta.ema(df['close'], length=9)
-    df['EMA_21'] = ta.ema(df['close'], length=21)
+    # Indicadores Técnicos calculados direto no Pandas
+    df['RSI'] = calcular_rsi(df['close'], 14)
+    df['EMA_9'] = df['close'].ewm(span=9, adjust=False).mean()
+    df['EMA_21'] = df['close'].ewm(span=21, adjust=False).mean()
     
     ultima = df.iloc[-1]
     anterior = df.iloc[-2]
@@ -105,11 +113,9 @@ if st.button("🚀 ANALISAR ENTRADA PARA PRÓXIMA VELA (M5)", use_container_widt
         noticias = obter_noticias()
         parecer = analisar_com_ia(dados, noticias)
         
-        # Extrai a porcentagem de confiança da resposta da IA
         match_conf = re.search(r"CONFIANCA:\s*(\d+)", parecer)
         confianca = int(match_conf.group(1)) if match_conf else 0
         
-        # Exibe indicadores no topo
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Preço BTC", f"${dados['preco_atual']}", f"{dados['variacao_5m']}%")
         c2.metric("RSI (14)", dados['rsi'])
@@ -118,7 +124,6 @@ if st.button("🚀 ANALISAR ENTRADA PARA PRÓXIMA VELA (M5)", use_container_widt
         
         st.subheader("🎯 Resultado da Varredura")
         
-        # Trava de Segurança: Só libera sinal acima de 75%
         if confianca >= 75 and ("COMPRA" in parecer or "VENDA" in parecer):
             st.success(f"🔥 **SINAL LIBERADO (Confiança: {confianca}%)**")
             st.markdown(f"```\n{parecer}\n```")
@@ -130,4 +135,4 @@ if st.button("🚀 ANALISAR ENTRADA PARA PRÓXIMA VELA (M5)", use_container_widt
 
         with st.expander("📰 Ver manchetes lidas nesta análise"):
             st.write(noticias)
-            
+    

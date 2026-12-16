@@ -191,37 +191,29 @@ if piloto_m5:
         st.rerun()
 
 if executar_agora or piloto_m5:
-    with st.spinner("⚡ Analisando fechamento da vela M5 nas 5 moedas..."):
-        dados = obter_dados_ultra()
-        noticias = obter_noticias()
-        try:
-            veredito = analisar_ultra_ia(dados, noticias)
-            match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
-            confianca = int(match_conf.group(1)) if match_conf else 0
-            is_sinal_forte = ("COMPRA" in veredito or "VENDA" in veredito) and confianca >= 75
+    painel_resultado = st.empty()
+    with painel_resultado.container():
+        with st.spinner("⚡ Analisando fechamento da vela M5 nas 5 moedas..."):
+            dados = obter_dados_ultra()
+            noticias = obter_noticias()
+            try:
+                veredito = analisar_ultra_ia(dados, noticias)
+                match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
+                confianca = int(match_conf.group(1)) if match_conf else 0
+                
+                is_compra = ("ACAO: COMPRA" in veredito) and confianca >= 75
+                is_venda = ("ACAO: VENDA" in veredito) and confianca >= 75
 
-            st.divider()
-            st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
+                st.divider()
+                st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
 
-            if is_sinal_forte:
-                tocar_alerta_sonoro()
-                st.success(f"🚨 **SINAL SNIPER LIBERADO (CONFIANCA: {confianca}%)**")
-                st.code(veredito)
-                st.info("⏱️ **ACAO IMEDIATA:** Entre na virada da vela na IQ Option (expiracao **5 minutos**).")
-            else:
-                st.warning(f"🛡️ **PROTECAO DE BANCA — SEM ENTRADA CLARA (Max: {confianca}%)**")
-                st.code(veredito)
-        except Exception as e:
-            st.error(f"⚠️ Erro na analise: {e}")
-
-        st.divider()
-        st.subheader("📊 Raio-X das 5 Moedas (M5)")
-        cols = st.columns(5)
-        for idx, (nome, d) in enumerate(dados.items()):
-            with cols[idx]:
-                st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
-                st.caption(f"RSI: **{d['rsi']}** | Vol: **{d['volume_forca']}**")
-
-    if piloto_m5:
-        time.sleep(22)
-    
+                if is_compra:
+                    tocar_alerta_sonoro()
+                    st.markdown(
+                        f'<div style="background-color: #00c853; color: #ffffff; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,200,83,0.4);">'
+                        f'<h2 style="margin: 0; color: #ffffff;">🟢 COMPRA LIBERADA (ACIMA)</h2>'
+                        f'<p style="margin: 5px 0 0 0; font-size: 18px; font-weight: bold;">Confianca: {confianca}% • Valido por 30s</p>'
+                        f'</div>',
+                        unsafe_allow_html=True
+                    )
+                    st.code(veredito)

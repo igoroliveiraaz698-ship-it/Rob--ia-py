@@ -249,4 +249,3 @@ if executar_agora or piloto_m5:
         
         try:
             veredito = analisar_ultra_ia(dados, noticias)
-            

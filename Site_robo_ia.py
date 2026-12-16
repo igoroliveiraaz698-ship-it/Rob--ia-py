@@ -124,9 +124,10 @@ def analisar_mercado_completo(dados_moedas, noticias):
     """
     
     modelo_escolhido = obter_modelo_disponivel()
-    resposta = client.models.generate_content(
-        model=modelo_escolhido,
+        resposta = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
         contents=prompt,
+        )
     )
     return resposta.text
 

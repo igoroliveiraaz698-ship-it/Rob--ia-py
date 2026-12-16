@@ -59,10 +59,6 @@ MOEDAS = {
     "Dogecoin (DOGE/USD)": "DOGE/USD"
 }
 
-def tocar_alerta_sonoro():
-    som_html = '<audio autoplay><source src="https://google.com" type="audio/ogg"></audio>'
-    st.markdown(som_html, unsafe_allow_html=True)
-
 def verificar_mercado_aberto():
     fuso_br = pytz.timezone('America/Sao_Paulo')
     agora = datetime.now(fuso_br)
@@ -201,19 +197,34 @@ if executar_agora or piloto_m5:
                 match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
                 confianca = int(match_conf.group(1)) if match_conf else 0
                 
-                is_compra = ("ACAO: COMPRA" in veredito) and confianca >= 75
-                is_venda = ("ACAO: VENDA" in veredito) and confianca >= 75
+                is_compra = ("COMPRA" in veredito) and confianca >= 75
+                is_venda = ("VENDA" in veredito) and confianca >= 75
 
                 st.divider()
                 st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
 
                 if is_compra:
-                    tocar_alerta_sonoro()
-                    st.markdown(
-                        f'<div style="background-color: #00c853; color: #ffffff; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,200,83,0.4);">'
-                        f'<h2 style="margin: 0; color: #ffffff;">🟢 COMPRA LIBERADA (ACIMA)</h2>'
-                        f'<p style="margin: 5px 0 0 0; font-size: 18px; font-weight: bold;">Confianca: {confianca}% • Valido por 30s</p>'
-                        f'</div>',
-                        unsafe_allow_html=True
-                    )
+                    st.success(f"🟢 **COMPRA LIBERADA (BOTAO VERDE / ACIMA) — CONFIANCA: {confianca}%**")
                     st.code(veredito)
+                elif is_venda:
+                    st.error(f"🔴 **VENDA LIBERADA (BOTAO VERMELHO / ABAIXO) — CONFIANCA: {confianca}%**")
+                    st.code(veredito)
+                else:
+                    st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA (Max: {confianca}%)**")
+                    st.code(veredito)
+            except Exception as e:
+                st.error(f"⚠️ Erro na analise: {e}")
+
+            st.divider()
+            st.subheader("📊 Raio-X das 5 Moedas (M5)")
+            cols = st.columns(5)
+            for idx, (nome, d) in enumerate(dados.items()):
+                with cols[idx]:
+                    st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
+    st.caption(f"RSI: {d['rsi']} | Vol: {d['volume_forca']}")
+aviso_validade = st.empty()
+for seg_rest in range(30, 0, -1):
+aviso_validade.caption(f"🧹 Este sinal expira e sera apagado automaticamente em {seg_rest} segundos...")
+time.sleep(1)
+painel_resultado.empty()
+st.rerun()

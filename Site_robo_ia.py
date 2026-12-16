@@ -249,3 +249,28 @@ if executar_agora or piloto_m5:
         
         try:
             veredito = analisar_ultra_ia(dados, noticias)
+        match_conf = re.search(r"CONFIANCA:\s*(\d+)", veredito)
+confianca = int(match_conf.group(1)) if match_conf else 0
+is_sinal_forte = ("COMPRA" in veredito or "VENDA" in veredito) and confianca >= 75
+st.divider()
+st.subheader(f"🎯 Alvo Selecionado ({datetime.now(pytz.timezone('America/Sao_Paulo')).strftime('%H:%M:%S')})")
+if is_sinal_forte:
+tocar_alerta_sonoro()
+st.success(f"🚨 SINAL SNIPER LIBERADO (CONFIANÇA: {confianca}%) — ENTRE NA VIRADA DA VELA!")
+st.code(veredito)
+st.info("⏱️ AÇÃO IMEDIATA: Abra a moeda indicada na IQ Option e clique assim que o relógio zerar (expiração de 5 minutos).")
+else:
+st.warning(f"🛡️ PROTEÇÃO DE BANCA — SEM ENTRADA CLARA PARA ESTA VELA (Máx: {confianca}%)")
+st.code(veredito)
+except Exception as e:
+st.error(f"⚠️ Erro na análise: {e}")
+st.divider()
+st.subheader("📊 Raio-X das 5 Moedas no Fechamento (M5)")
+cols = st.columns(5)
+for idx, (nome, d) in enumerate(dados.items()):
+with cols[idx]:
+st.metric(label=nome.split()[0], value=f"${d['preco']}", delta=f"{d['variacao']}%")
+st.caption(f"RSI: {d['rsi']} | Vol: {d['volume_forca']}")
+if piloto_m5:
+time.sleep(22)
+st.rerun()

@@ -54,12 +54,20 @@ def falar_sinal(frase):
 
 def formatar_fala_par(nome_ativo):
     mapa = {
-        "EUR/JPY": "Euro J P Y",
-        "USD/JPY": "U S D J P Y",
-        "AUD/CAD": "A U D CAD",
-        "Bitcoin": "Bitcoin",
-        "Ethereum": "Ethereum"
-        "EUR/GBP": "Euro G B P",
+    "EUR/JPY": "EURJPY=X",
+    "USD/JPY": "USDJPY=X",
+    "EUR/GBP": "EURGBP=X",
+    "Bitcoin": "BTC-USD",
+    "Ethereum": "ETH-USD"
+}
+
+        
+
+        
+        
+        
+        
+        
     }
     for k, v in mapa.items():
         if k.lower() in nome_ativo.lower():

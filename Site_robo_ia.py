@@ -59,7 +59,7 @@ def formatar_fala_par(nome_ativo):
         "AUD/CAD": "A U D CAD",
         "Bitcoin": "Bitcoin",
         "Ethereum": "Ethereum"
-        "GBP/USD": "G B P U S D",
+        "EUR/GBP": "Euro G B P",
     }
     for k, v in mapa.items():
         if k.lower() in nome_ativo.lower():

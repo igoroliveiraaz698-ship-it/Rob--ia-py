@@ -68,9 +68,7 @@ def formatar_fala_par(nome_ativo):
         "EUR/JPY": "Euro J P Y",
         "USD/JPY": "U S D J P Y",
         "EUR/GBP": "Euro G B P",
-        "Bitcoin": "Bitcoin",
-        "Ethereum": "Ethereum"
-    }
+}
     for k, v in mapa.items():
         if k.lower() in nome_ativo.lower():
             return v

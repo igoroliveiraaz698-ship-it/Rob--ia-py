@@ -40,7 +40,6 @@ setInterval(function(){
 """
 components.html(relogio_html, height=95)
 
-# --- FUNCAO DE VOZ EM PORTUGUES ---
 def falar_sinal(frase):
     voz_html = f"""
     <script>
@@ -48,27 +47,22 @@ def falar_sinal(frase):
     const fala = new SpeechSynthesisUtterance("{frase}");
     fala.lang = 'pt-BR';
     fala.rate = 1.05;
-    fala.pitch = 1.0;
     window.speechSynthesis.speak(fala);
     </script>
     """
     components.html(voz_html, height=0)
 
-# --- TRADUTOR DE PRONUNCIA DIRETA ---
 def formatar_fala_par(nome_ativo):
-    mapa_fala = {
+    mapa = {
         "EUR/JPY": "Euro J P Y",
         "USD/JPY": "U S D J P Y",
         "AUD/CAD": "A U D CAD",
-        "NZD/CAD": "N Z D CAD",
-        "EUR/USD": "Euro U S D",
-        "GBP/USD": "G B P U S D",
         "Bitcoin": "Bitcoin",
         "Ethereum": "Ethereum"
     }
-    for chave, pronuncia in mapa_fala.items():
-        if chave.lower() in nome_ativo.lower():
-            return pronuncia
+    for k, v in mapa.items():
+        if k.lower() in nome_ativo.lower():
+            return v
     return nome_ativo.replace("/", " ")
 
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"].strip())
@@ -89,29 +83,27 @@ def verificar_mercado():
 def segundos_gatilho():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
     prox = (agora + timedelta(minutes=(5 - agora.minute % 5))).replace(second=0, microsecond=0)
-    gatilho = prox - timedelta(seconds=20)
+    # Dispara 24s antes para processar rapido e entregar o audio 15s antes da vela virar
+    gatilho = prox - timedelta(seconds=24)
     if agora >= gatilho:
         gatilho += timedelta(minutes=5)
         prox += timedelta(minutes=5)
     return max(0, int((gatilho - agora).total_seconds())), prox.strftime("%H:%M:%S")
 
-def obter_dados_5_favoritos():
+def obter_dados_rapido():
+    tickers = list(ATIVOS.values())
+    df_all = yf.download(tickers, period="1d", interval="5m", group_by="ticker", progress=False)
     res = {}
     for nome, ticker in ATIVOS.items():
-        df = yf.download(ticker, period="1d", interval="5m", progress=False)
-        if isinstance(df.columns, pd.MultiIndex):
-            df.columns = df.columns.get_level_values(0)
+        df = df_all[ticker].dropna()
         c, h, l, o = df['Close'], df['High'], df['Low'], df['Open']
-        
         delta = c.diff()
         rs = delta.clip(lower=0).ewm(com=13, adjust=False).mean() / (-delta.clip(upper=0)).ewm(com=13, adjust=False).mean()
         rsi = round(float((100 - (100 / (1 + rs))).iloc[-1]), 1)
-        
         e9 = c.ewm(span=9, adjust=False).mean().iloc[-1]
         e21 = c.ewm(span=21, adjust=False).mean().iloc[-1]
         mid = c.rolling(20).mean().iloc[-1]
         std = c.rolling(20).std().iloc[-1]
-        
         macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
         sig = macd.ewm(span=9, adjust=False).mean()
         
@@ -119,10 +111,10 @@ def obter_dados_5_favoritos():
         corpo = abs(u_c - u_o) + 1e-9
         pavio_sup = u_h - max(u_c, u_o)
         pavio_inf = min(u_c, u_o) - u_l
-        rejeicao = "REJEICAO TOPO" if pavio_sup > corpo * 1.5 else ("REJEICAO FUNDO" if pavio_inf > corpo * 1.5 else "VELA CHEIA")
+        rejeicao = "REJEICAO TOPO" if pavio_sup > corpo * 1.3 else ("REJEICAO FUNDO" if pavio_inf > corpo * 1.3 else "TENDENCIA")
 
         casas = 2 if ("Bitcoin" in nome or "Ethereum" in nome) else (3 if "JPY" in nome else 5)
-        bb = "TOPO" if u_c >= (mid + 2*std) else ("FUNDO" if u_c <= (mid - 2*std) else "MEIO")
+        bb = "TOPO" if u_c >= (mid + 1.8*std) else ("FUNDO" if u_c <= (mid - 1.8*std) else "MEIO")
         
         res[nome] = {
             "preco": round(u_c, casas),
@@ -138,41 +130,41 @@ def obter_dados_5_favoritos():
 def analisar_ia(dados, noticias):
     txt = "".join([f"\n{k}: {v['preco']} | Var:{v['var']}% | RSI:{v['rsi']} | EMA:{v['ema']} | BB:{v['bb']} | MACD:{v['macd']} | Vela:{v['pavio']}" for k,v in dados.items()])
     prompt = (
-        "Algoritmo institucional M5 (Pocket Option). Analise os 5 ativos favoritos: EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum. "
-        "Escolha a MELHOR ENTRADA para a proxima vela de 5 minutos. "
-        "So de CONFIANCA >= 75% se houver alinhamento forte (RSI extremo + Bollinger TOPO/FUNDO ou Rejeicao de Pavio + EMA/MACD). "
-        "Se o mercado estiver sem forca, mantenha < 70% e responda AGUARDAR.\n"
+        "Voce e um analista institucional M5 para Pocket Option. Compare EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum. "
+        "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos (que abre em 15 segundos). "
+        "Se houver confluencia de tendencia (EMA + MACD na mesma direcao) ou reversao (RSI < 38 / > 62 ou BB TOPO/FUNDO ou Rejeicao de Pavio), "
+        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 5 estiverem totalmente travados sem direcao.\n"
         f"DADOS M5:{txt}\nNOTICIAS:{noticias}\n"
-        "Formato exato:\nMELHOR_ATIVO: [Nome exato: EUR/JPY, USD/JPY, AUD/CAD, Bitcoin ou Ethereum]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha direta]"
+        "Formato exato:\nMELHOR_ATIVO: [EUR/JPY, USD/JPY, AUD/CAD, Bitcoin ou Ethereum]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
 aberto, agora_br = verificar_mercado()
 if not aberto:
-    st.warning(f"⚠️ **ALERTA OTC ({agora_br.strftime('%H:%M:%S')}):** Mercado Forex fechado! Cuidado com ativos *(OTC)* na Pocket Option.")
+    st.warning(f"⚠️ **ALERTA OTC ({agora_br.strftime('%H:%M:%S')}):** Mercado Forex fechado! Cuidado com *(OTC)*.")
 else:
-    st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** Analisando EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum.")
+    st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum.")
 
 c1, c2, c3 = st.columns([2, 1, 1])
 btn = c1.button("⚡ ESCANEAR AGORA", use_container_width=True)
-auto = c2.toggle("⏱️ Piloto M5 (15s antes)", value=False)
-if c3.button("🔊 Testar Voz", use_container_width=True):
-    falar_sinal("Atencao Igor! Comprar Euro J P Y agora! Sistema de voz pronto.")
+auto = c2.toggle("⏱️ Piloto M5 (Voz 15s antes)", value=False)
+if c3.button("🔊 Ativar Voz", use_container_width=True):
+    falar_sinal("Igor, voz ativada. Vou te avisar 15 segundos antes da entrada!")
 
 if auto:
     esp, hv = segundos_gatilho()
     if esp > 2:
-        st.info(f"⏳ **Aguardando fechamento da vela das {hv}** (faltam **{esp}s**)...")
+        st.info(f"⏳ **Radar Armado!** A voz e o sinal vao disparar **15 segundos antes das {hv}** (faltam **{esp}s**)...")
         time.sleep(esp)
         st.rerun()
 
 if btn or auto:
     caixa = st.empty()
     with caixa.container():
-        with st.spinner("⚡ Analisando EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum..."):
+        with st.spinner("⚡ Calculando entrada rapida..."):
             try:
-                dados = obter_dados_5_favoritos()
-                noti = " | ".join([e.title for e in feedparser.parse("https://cointelegraph.com.br").entries[:4]])
+                dados = obter_dados_rapido()
+                noti = " | ".join([e.title for e in feedparser.parse("https://cointelegraph.com.br").entries[:3]])
                 ver = analisar_ia(dados, noti)
                 
                 m = re.search(r"CONFIANCA:\s*(\d+)", ver)
@@ -182,12 +174,12 @@ if btn or auto:
                 ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
                 ativo_falado = formatar_fala_par(ativo_bruto)
 
-                if "COMPRA" in ver and conf >= 75:
-                    falar_sinal(f"Atencao Igor! Comprar {ativo_falado} agora! Confianca de {conf} por cento.")
-                    st.success(f"🟢 **COMPRA LIBERADA (BOTAO VERDE) — {conf}%**")
-                elif "VENDA" in ver and conf >= 75:
-                    falar_sinal(f"Atencao Igor! Vender {ativo_falado} agora! Confianca de {conf} por cento.")
-                    st.error(f"🔴 **VENDA LIBERADA (BOTAO VERMELHO) — {conf}%**")
+                if "ACAO: COMPRA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Comprar {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.success(f"🟢 **COMPRA LIBERADA ({ativo_bruto}) — {conf}%**")
+                elif "ACAO: VENDA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Vender {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.error(f"🔴 **VENDA LIBERADA ({ativo_bruto}) — {conf}%**")
                 else:
                     st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA ({conf}%)**")
                 st.code(ver)
@@ -197,8 +189,8 @@ if btn or auto:
                     cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
                     cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
             except Exception as e:
-                st.error(f"⚠️ Falha temporaria na leitura: {e}")
+                st.error(f"⚠️ Falha temporaria: {e}")
 
-        time.sleep(30)
+        time.sleep(28)
     caixa.empty()
     st.rerun()

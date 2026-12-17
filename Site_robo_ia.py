@@ -10,10 +10,11 @@ import re
 import time
 
 st.set_page_config(page_title="Ultra Sniper Voz M5 — Igor", page_icon="🎙️", layout="wide")
-st.title("🎙️ Ultra Sniper M5 — Assistente de Voz (Igor)")
+st.title("🎙️ Ultra Sniper M5 — Piloto Automático (Igor)")
 
+# --- RELOGIO AO VIVO + DESTRAVE AUTOMATICO DE AUDIO NO PRIMEIRO TOQUE ---
 relogio_html = """
-<div style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;">
+<div id="painel-topo" style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;cursor:pointer;">
   <div style="text-align:center;">
     <div style="font-size:11px;color:#9ca3af;">HORARIO OFICIAL (BRASILIA)</div>
     <div id="rel" style="font-size:26px;font-weight:bold;color:#00e676;">--:--:--</div>
@@ -36,6 +37,16 @@ setInterval(function(){
   el.innerText = String(mr).padStart(2,"0") + ":" + String(sr).padStart(2,"0");
   el.style.color = ((mr*60+sr) <= 20) ? "#ff3b30" : "#ffab00";
 }, 1000);
+
+// Destrava o audio do celular no primeiro toque em qualquer lugar da tela
+let audioDestravado = false;
+document.addEventListener('click', function() {
+  if (!audioDestravado) {
+    const u = new SpeechSynthesisUtterance("");
+    window.speechSynthesis.speak(u);
+    audioDestravado = true;
+  }
+}, { once: true });
 </script>
 """
 components.html(relogio_html, height=95)
@@ -146,14 +157,15 @@ else:
 
 c1, c2, c3 = st.columns([2, 1, 1])
 btn = c1.button("⚡ ESCANEAR AGORA", use_container_width=True)
-auto = c2.toggle("⏱️ Piloto M5 (Voz 15s antes)", value=False)
-if c3.button("🔊 Ativar Voz", use_container_width=True):
-    falar_sinal("Igor, voz ativada. Vou te avisar 15 segundos antes da entrada!")
+# Chavinha ja vem LIGADA AUTOMATICAMENTE (value=True)
+auto = c2.toggle("⏱️ Piloto M5 (LIGADO)", value=True)
+if c3.button("🔊 Liberar Som", use_container_width=True):
+    falar_sinal("Igor, som liberado e piloto automatico rodando!")
 
 if auto:
     esp, hv = segundos_gatilho()
     if esp > 2:
-        st.info(f"⏳ **Radar Armado!** A voz e o sinal vao disparar **15 segundos antes das {hv}** (faltam **{esp}s**)...")
+        st.info(f"⏳ **Piloto Automático Rodando!** Próximo disparo de voz e sinal **15 segundos antes das {hv}** (faltam **{esp}s**)...")
         time.sleep(esp)
         st.rerun()
 

@@ -59,7 +59,7 @@ def formatar_fala_par(nome_ativo):
     "EUR/GBP": "EURGBP=X",
     "Bitcoin": "BTC-USD",
     "Ethereum": "ETH-USD"
-}
+    }
 
         
 

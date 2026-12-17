@@ -54,20 +54,11 @@ def falar_sinal(frase):
 
 def formatar_fala_par(nome_ativo):
     mapa = {
-    "EUR/JPY": "EURJPY=X",
-    "USD/JPY": "USDJPY=X",
-    "EUR/GBP": "EURGBP=X",
-    "Bitcoin": "BTC-USD",
-    "Ethereum": "ETH-USD"
-    }
-
-        
-
-        
-        
-        
-        
-        
+        "EUR/JPY": "Euro J P Y",
+        "USD/JPY": "U S D J P Y",
+        "EUR/GBP": "Euro G B P",
+        "Bitcoin": "Bitcoin",
+        "Ethereum": "Ethereum"
     }
     for k, v in mapa.items():
         if k.lower() in nome_ativo.lower():
@@ -79,7 +70,7 @@ client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"].strip())
 ATIVOS = {
     "EUR/JPY": "EURJPY=X",
     "USD/JPY": "USDJPY=X",
-    "AUD/CAD": "AUDCAD=X",
+    "EUR/GBP": "EURGBP=X",
     "Bitcoin": "BTC-USD",
     "Ethereum": "ETH-USD"
 }
@@ -92,7 +83,6 @@ def verificar_mercado():
 def segundos_gatilho():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
     prox = (agora + timedelta(minutes=(5 - agora.minute % 5))).replace(second=0, microsecond=0)
-    # Dispara 24s antes para processar rapido e entregar o audio 15s antes da vela virar
     gatilho = prox - timedelta(seconds=24)
     if agora >= gatilho:
         gatilho += timedelta(minutes=5)
@@ -139,12 +129,12 @@ def obter_dados_rapido():
 def analisar_ia(dados, noticias):
     txt = "".join([f"\n{k}: {v['preco']} | Var:{v['var']}% | RSI:{v['rsi']} | EMA:{v['ema']} | BB:{v['bb']} | MACD:{v['macd']} | Vela:{v['pavio']}" for k,v in dados.items()])
     prompt = (
-        "Voce e um analista institucional M5 para Pocket Option. Compare EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum. "
+        "Voce e um analista institucional M5 para Pocket Option. Compare EUR/JPY, USD/JPY, EUR/GBP, Bitcoin e Ethereum. "
         "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos (que abre em 15 segundos). "
         "Se houver confluencia de tendencia (EMA + MACD na mesma direcao) ou reversao (RSI < 38 / > 62 ou BB TOPO/FUNDO ou Rejeicao de Pavio), "
         "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 5 estiverem totalmente travados sem direcao.\n"
         f"DADOS M5:{txt}\nNOTICIAS:{noticias}\n"
-        "Formato exato:\nMELHOR_ATIVO: [EUR/JPY, USD/JPY, AUD/CAD, Bitcoin ou Ethereum]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
+        "Formato exato:\nMELHOR_ATIVO: [EUR/JPY, USD/JPY, EUR/GBP, Bitcoin ou Ethereum]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
@@ -152,7 +142,7 @@ aberto, agora_br = verificar_mercado()
 if not aberto:
     st.warning(f"⚠️ **ALERTA OTC ({agora_br.strftime('%H:%M:%S')}):** Mercado Forex fechado! Cuidado com *(OTC)*.")
 else:
-    st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** EUR/JPY, USD/JPY, AUD/CAD, Bitcoin e Ethereum.")
+    st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** EUR/JPY, USD/JPY, EUR/GBP, Bitcoin e Ethereum.")
 
 c1, c2, c3 = st.columns([2, 1, 1])
 btn = c1.button("⚡ ESCANEAR AGORA", use_container_width=True)

@@ -85,7 +85,7 @@ ATIVOS = {
     "AUD/NZD": "AUDNZD=X",
     "EUR/JPY": "EURJPY=X",
     "USD/JPY": "USDJPY=X",
-    "EUR/USD": "EURUSD=X"
+    "EUR/USD": "EURUSD=X",
     "BTC/USD": "Biticoin",
     "ETHUSDT": "Ethereum",
 }

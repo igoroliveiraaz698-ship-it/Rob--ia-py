@@ -7,8 +7,8 @@ from datetime import datetime
 import pytz
 import re
 
-st.set_page_config(page_title="Ultra Sniper Precisão M5 — Igor", page_icon="🎯", layout="wide")
-st.title("🎯 Ultra Sniper M5 — Alta Precisão (Igor)")
+st.set_page_config(page_title="Ultra Sniper 6 Pares M5 — Igor", page_icon="⚡", layout="wide")
+st.title("⚡ Ultra Sniper M5 — 6 Pares Forex (Igor)")
 
 # --- RELOGIO + DESPERTADOR EM JAVASCRIPT (15s ANTES DA VELA) ---
 relogio_html = """
@@ -108,40 +108,24 @@ def obter_dados_instantaneo():
     for nome, ticker in ATIVOS.items():
         df = df_all[ticker].dropna()
         c, h, l, o = df['Close'], df['High'], df['Low'], df['Open']
-        
-        # RSI 14
         delta = c.diff()
         rs = delta.clip(lower=0).ewm(com=13, adjust=False).mean() / (-delta.clip(upper=0)).ewm(com=13, adjust=False).mean()
         rsi = round(float((100 - (100 / (1 + rs))).iloc[-1]), 1)
-        
-        # Medias e Bollinger
         e9 = c.ewm(span=9, adjust=False).mean().iloc[-1]
         e21 = c.ewm(span=21, adjust=False).mean().iloc[-1]
         mid = c.rolling(20).mean().iloc[-1]
         std = c.rolling(20).std().iloc[-1]
-        
-        # MACD
         macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
         sig = macd.ewm(span=9, adjust=False).mean()
         
-        # Analise de Pavio e Tamanho da Vela (Filtro Anti-Bagunca)
         u_c, u_h, u_l, u_o = float(c.iloc[-1]), float(h.iloc[-1]), float(l.iloc[-1]), float(o.iloc[-1])
         corpo = abs(u_c - u_o) + 1e-9
-        tamanho_medio = (h - l).rolling(10).mean().iloc[-1]
         pavio_sup = u_h - max(u_c, u_o)
         pavio_inf = min(u_c, u_o) - u_l
-        
-        if (u_h - u_l) > tamanho_medio * 2.2:
-            status_vela = "VELA ESTICADA (Risco Exaustao)"
-        elif pavio_sup > corpo * 1.4:
-            status_vela = "REJEICAO TOPO"
-        elif pavio_inf > corpo * 1.4:
-            status_vela = "REJEICAO FUNDO"
-        else:
-            status_vela = "FLUXO NORMAL"
+        rejeicao = "REJEICAO TOPO" if pavio_sup > corpo * 1.3 else ("REJEICAO FUNDO" if pavio_inf > corpo * 1.3 else "TENDENCIA")
 
         casas = 3 if "JPY" in nome else 5
-        bb = "TOPO" if u_c >= (mid + 1.9*std) else ("FUNDO" if u_c <= (mid - 1.9*std) else "MEIO")
+        bb = "TOPO" if u_c >= (mid + 1.8*std) else ("FUNDO" if u_c <= (mid - 1.8*std) else "MEIO")
         
         res[nome] = {
             "preco": round(u_c, casas),
@@ -150,19 +134,17 @@ def obter_dados_instantaneo():
             "ema": "ALTA" if e9 > e21 else "BAIXA",
             "bb": bb,
             "macd": "ALTA" if macd.iloc[-1] > sig.iloc[-1] else "BAIXA",
-            "pavio": status_vela
+            "pavio": rejeicao
         }
     return res
 
 @st.cache_data(ttl=15, show_spinner=False)
 def analisar_ia_instantaneo(dados_str):
     prompt = (
-        "Voce e um analista quantitativo de alta precisao para Opcoes Binarias M5. "
-        "Compare GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD e escolha a melhor oportunidade para a proxima vela de 5 minutos. "
-        "Regras de Precisao:\n"
-        "1. Evite entrar a favor de 'VELA ESTICADA (Risco Exaustao)' — prefira reversao se estiver no TOPO/FUNDO de Bollinger com RSI extremo (<35 ou >65).\n"
-        "2. Para seguir tendencia, exija alinhamento de EMA + MACD + FLUXO NORMAL (sem divergencia).\n"
-        "3. De CONFIANCA entre 72% e 90% quando houver confluencia clara de pelo menos 3 fatores. Se o mercado estiver baguncado/divergente, mantenha abaixo de 70% e responda AGUARDAR.\n"
+        "Voce e um analista institucional M5. Compare GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD. "
+        "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos. "
+        "Se houver confluencia de tendencia (EMA + MACD na mesma direcao) ou reversao (RSI < 38 / > 62 ou BB TOPO/FUNDO ou Rejeicao de Pavio), "
+        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 6 estiverem totalmente travados.\n"
         f"DADOS M5:{dados_str}\n"
         "Formato exato:\nMELHOR_ATIVO: [GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY ou EUR/USD]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
     )
@@ -170,7 +152,7 @@ def analisar_ia_instantaneo(dados_str):
 
 aberto, agora_br = verificar_mercado()
 if not aberto:
-    st.warning(f"⚠️ **SESSAO NOTURNA / OTC ({agora_br.strftime('%H:%M:%S')}):** Opere apenas os pares que estiverem abertos SEM *(OTC)* na Exnova.")
+    st.warning(f"⚠️ **MERCADO FECHADO / OTC ({agora_br.strftime('%H:%M:%S')}):** Aguarde o horario comercial (08h as 17h) para operar esses 6 pares sem OTC.")
 else:
     st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD.")
 
@@ -179,7 +161,7 @@ if c1.button("⚡ ATUALIZAR AGORA", use_container_width=True, type="primary"):
     st.cache_data.clear()
 
 if c2.button("🔊 Liberar Voz", use_container_width=True):
-    falar_sinal("Igor, modo de alta precisao ativado!")
+    falar_sinal("Igor, voz ativada para os seis pares de moedas!")
 
 try:
     dados = obter_dados_instantaneo()
@@ -193,10 +175,10 @@ try:
     ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
     ativo_falado = formatar_fala_par(ativo_bruto)
 
-    if "ACAO: COMPRA" in ver and conf >= 72:
+    if "ACAO: COMPRA" in ver and conf >= 68:
         falar_sinal(f"Atencao Igor! Comprar {ativo_falado} agora! Confianca de {conf} por cento.")
         st.success(f"🟢 **COMPRA LIBERADA ({ativo_bruto}) — {conf}%**")
-    elif "ACAO: VENDA" in ver and conf >= 72:
+    elif "ACAO: VENDA" in ver and conf >= 68:
         falar_sinal(f"Atencao Igor! Vender {ativo_falado} agora! Confianca de {conf} por cento.")
         st.error(f"🔴 **VENDA LIBERADA ({ativo_bruto}) — {conf}%**")
     else:

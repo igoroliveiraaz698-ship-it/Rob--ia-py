@@ -85,9 +85,7 @@ ATIVOS = {
     "EUR/JPY": "EURJPY=X",
     "USD/JPY": "USDJPY=X",
     "EUR/USD": "EURUSD=X",
-    "BTC/USD": "Biticoin",
-    "ETHUSDT": "Ethereum",
-}
+  }
 
 def verificar_mercado():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))

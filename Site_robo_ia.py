@@ -3,16 +3,17 @@ import streamlit.components.v1 as components
 import yfinance as yf
 import pandas as pd
 from google import genai
-from datetime import datetime
+from datetime import datetime, timedelta
 import pytz
 import re
+import time
 
-st.set_page_config(page_title="Ultra Sniper 6 Pares M5 — Igor", page_icon="⚡", layout="wide")
-st.title("⚡ Ultra Sniper M5 — 6 Pares Forex (Igor)")
+st.set_page_config(page_title="Ultra Sniper Voz M5 — Igor", page_icon="🎙️", layout="wide")
+st.title("🎙️ Ultra Sniper M5 — Piloto Automático (Igor)")
 
-# --- RELOGIO + DESPERTADOR EM JAVASCRIPT (15s ANTES DA VELA) ---
+# --- RELOGIO AO VIVO + DESTRAVE AUTOMATICO DE AUDIO NO PRIMEIRO TOQUE ---
 relogio_html = """
-<div style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;">
+<div id="painel-topo" style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;cursor:pointer;">
   <div style="text-align:center;">
     <div style="font-size:11px;color:#9ca3af;">HORARIO OFICIAL (BRASILIA)</div>
     <div id="rel" style="font-size:26px;font-weight:bold;color:#00e676;">--:--:--</div>
@@ -24,36 +25,26 @@ relogio_html = """
   </div>
 </div>
 <script>
-let ultimoDisparoMinuto = -1;
-
 setInterval(function(){
   const d = new Date();
   const s = d.toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour12:false});
   document.getElementById("rel").innerText = s;
-  
   const p = s.split(":");
-  const min = parseInt(p[1], 10);
-  const seg = parseInt(p[2], 10);
-  
-  const mr = 4 - (min % 5);
-  const sr = 59 - seg;
-  const totalSeg = (mr * 60) + sr;
-  
+  const mr = 4 - (parseInt(p[1],10) % 5);
+  const sr = 59 - parseInt(p[2],10);
   const el = document.getElementById("cnt");
   el.innerText = String(mr).padStart(2,"0") + ":" + String(sr).padStart(2,"0");
-  el.style.color = (totalSeg <= 20) ? "#ff3b30" : "#ffab00";
-
-  if (totalSeg === 22 && ultimoDisparoMinuto !== min) {
-    ultimoDisparoMinuto = min;
-    const botoes = window.parent.document.querySelectorAll('button');
-    for (let b of botoes) {
-      if (b.innerText.includes('ATUALIZAR AGORA')) {
-        b.click();
-        break;
-      }
-    }
-  }
+  el.style.color = ((mr*60+sr) <= 20) ? "#ff3b30" : "#ffab00";
 }, 1000);
+
+let audioDestravado = false;
+document.addEventListener('click', function() {
+  if (!audioDestravado) {
+    const u = new SpeechSynthesisUtterance("");
+    window.speechSynthesis.speak(u);
+    audioDestravado = true;
+  }
+}, { once: true });
 </script>
 """
 components.html(relogio_html, height=95)
@@ -100,8 +91,16 @@ def verificar_mercado():
     aberto = not (agora.weekday() >= 5 or agora.hour >= 17 or agora.hour < 8)
     return aberto, agora
 
-@st.cache_data(ttl=12, show_spinner=False)
-def obter_dados_instantaneo():
+def segundos_gatilho():
+    agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
+    prox = (agora + timedelta(minutes=(5 - agora.minute % 5))).replace(second=0, microsecond=0)
+    gatilho = prox - timedelta(seconds=24)
+    if agora >= gatilho:
+        gatilho += timedelta(minutes=5)
+        prox += timedelta(minutes=5)
+    return max(0, int((gatilho - agora).total_seconds())), prox.strftime("%H:%M:%S")
+
+def obter_dados_rapido():
     tickers = list(ATIVOS.values())
     df_all = yf.download(tickers, period="1d", interval="5m", group_by="ticker", progress=False)
     res = {}
@@ -138,57 +137,69 @@ def obter_dados_instantaneo():
         }
     return res
 
-@st.cache_data(ttl=15, show_spinner=False)
-def analisar_ia_instantaneo(dados_str):
+def analisar_ia(dados):
+    txt = "".join([f"\n{k}: {v['preco']} | Var:{v['var']}% | RSI:{v['rsi']} | EMA:{v['ema']} | BB:{v['bb']} | MACD:{v['macd']} | Vela:{v['pavio']}" for k,v in dados.items()])
     prompt = (
         "Voce e um analista institucional M5. Compare GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD. "
-        "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos. "
+        "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos (que abre em 15 segundos). "
         "Se houver confluencia de tendencia (EMA + MACD na mesma direcao) ou reversao (RSI < 38 / > 62 ou BB TOPO/FUNDO ou Rejeicao de Pavio), "
-        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 6 estiverem totalmente travados.\n"
-        f"DADOS M5:{dados_str}\n"
+        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 6 estiverem totalmente travados sem direcao.\n"
+        f"DADOS M5:{txt}\n"
         "Formato exato:\nMELHOR_ATIVO: [GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY ou EUR/USD]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
 aberto, agora_br = verificar_mercado()
 if not aberto:
-    st.warning(f"⚠️ **MERCADO FECHADO / OTC ({agora_br.strftime('%H:%M:%S')}):** Aguarde o horario comercial (08h as 17h) para operar esses 6 pares sem OTC.")
+    st.warning(f"⚠️ **ALERTA OTC ({agora_br.strftime('%H:%M:%S')}):** Mercado Forex fechado! Cuidado com *(OTC)*.")
 else:
     st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD.")
 
-c1, c2 = st.columns([2, 1])
-if c1.button("⚡ ATUALIZAR AGORA", use_container_width=True, type="primary"):
-    st.cache_data.clear()
+c1, c2, c3 = st.columns([2, 1, 1])
+btn = c1.button("⚡ ESCANEAR AGORA", use_container_width=True)
+auto = c2.toggle("⏱️ Piloto M5 (LIGADO)", value=True)
+if c3.button("🔊 Liberar Som", use_container_width=True):
+    falar_sinal("Igor, som liberado e piloto automatico rodando!")
 
-if c2.button("🔊 Liberar Voz", use_container_width=True):
-    falar_sinal("Igor, voz ativada para os seis pares de moedas!")
+if auto:
+    esp, hv = segundos_gatilho()
+    if esp > 2:
+        st.info(f"⏳ **Piloto Automático Rodando!** Próximo disparo de voz e sinal **15 segundos antes das {hv}** (faltam **{esp}s**)...")
+        time.sleep(esp)
+        st.rerun()
 
-try:
-    dados = obter_dados_instantaneo()
-    dados_txt = "".join([f"\n{k}: {v['preco']} | Var:{v['var']}% | RSI:{v['rsi']} | EMA:{v['ema']} | BB:{v['bb']} | MACD:{v['macd']} | Vela:{v['pavio']}" for k,v in dados.items()])
-    ver = analisar_ia_instantaneo(dados_txt)
-    
-    m = re.search(r"CONFIANCA:\s*(\d+)", ver)
-    conf = int(m.group(1)) if m else 0
-    
-    m_ativo = re.search(r"MELHOR_ATIVO:\s*(.+)", ver)
-    ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
-    ativo_falado = formatar_fala_par(ativo_bruto)
+if btn or auto:
+    caixa = st.empty()
+    with caixa.container():
+        with st.spinner("⚡ Calculando entrada rapida..."):
+            try:
+                dados = obter_dados_rapido()
+                ver = analisar_ia(dados)
+                
+                m = re.search(r"CONFIANCA:\s*(\d+)", ver)
+                conf = int(m.group(1)) if m else 0
+                
+                m_ativo = re.search(r"MELHOR_ATIVO:\s*(.+)", ver)
+                ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
+                ativo_falado = formatar_fala_par(ativo_bruto)
 
-    if "ACAO: COMPRA" in ver and conf >= 68:
-        falar_sinal(f"Atencao Igor! Comprar {ativo_falado} agora! Confianca de {conf} por cento.")
-        st.success(f"🟢 **COMPRA LIBERADA ({ativo_bruto}) — {conf}%**")
-    elif "ACAO: VENDA" in ver and conf >= 68:
-        falar_sinal(f"Atencao Igor! Vender {ativo_falado} agora! Confianca de {conf} por cento.")
-        st.error(f"🔴 **VENDA LIBERADA ({ativo_bruto}) — {conf}%**")
-    else:
-        st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA ({conf}%)**")
-    st.code(ver)
+                if "ACAO: COMPRA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Comprar {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.success(f"🟢 **COMPRA LIBERADA ({ativo_bruto}) — {conf}%**")
+                elif "ACAO: VENDA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Vender {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.error(f"🔴 **VENDA LIBERADA ({ativo_bruto}) — {conf}%**")
+                else:
+                    st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA ({conf}%)**")
+                st.code(ver)
 
-    cols = st.columns(6)
-    for i, (k, v) in enumerate(dados.items()):
-        cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
-        cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
+                cols = st.columns(6)
+                for i, (k, v) in enumerate(dados.items()):
+                    cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
+                    cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
+            except Exception as e:
+                st.error(f"⚠️ Falha temporaria: {e}")
 
-except Exception as e:
-    st.error(f"⚠️ Falha temporaria na leitura: {e}")
+        time.sleep(28)
+    caixa.empty()
+    st.rerun()

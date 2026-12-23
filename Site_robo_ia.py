@@ -78,20 +78,13 @@ def formatar_fala_par(nome_ativo):
 
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"].strip())
 
-ATIVOS = {
-    "BTC-USD",  # Bitcoin
-    "SOL-USD",  # Solana
-    "ETH-USD",  # Ethereum
-    "AVAX-USD", # Avalanche
-    "XRP-USD"   # Ripple
-  }
-
-    
-    
-    
-   
-    
-  }
+ativos = {
+    "BTC/USD": "BTC-USD",
+    "SOL/USD": "SOL-USD",
+    "ETH/USD": "ETH-USD",
+    "AVAX/USD": "AVAX-USD",
+    "XRP/USD": "XRP-USD"
+    }
 
 def verificar_mercado():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))

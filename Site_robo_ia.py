@@ -79,12 +79,18 @@ def formatar_fala_par(nome_ativo):
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"].strip())
 
 ATIVOS = {
-    "GBP/USD": "GBPUSD=X",
-    "NZD/CAD": "NZDCAD=X",
-    "AUD/NZD": "AUDNZD=X",
-    "EUR/JPY": "EURJPY=X",
-    "USD/JPY": "USDJPY=X",
-    "EUR/USD": "EURUSD=X",
+    "BTC-USD",  # Bitcoin
+    "SOL-USD",  # Solana
+    "ETH-USD",  # Ethereum
+    "AVAX-USD", # Avalanche
+    "XRP-USD"   # Ripple
+  }
+
+    
+    
+    
+   
+    
   }
 
 def verificar_mercado():

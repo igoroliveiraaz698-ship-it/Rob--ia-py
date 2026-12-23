@@ -63,14 +63,12 @@ def falar_sinal(frase):
 
 def formatar_fala_par(nome_ativo):
     mapa = {
-        "GBP/USD": "G B P U S D",
-        "NZD/CAD": "N Z D CAD",
-        "AUD/NZD": "A U D N Z D",
-        "EUR/JPY": "Euro J P Y",
-        "USD/JPY": "U S D J P Y",
-        "EUR/USD": "Euro U S D",
-        
-       }
+        "BTC/USD": "Bitcoin",
+        "SOL/USD": "Solana",
+        "ETH/USD": "Ethereum",
+        "AVAX/USD": "Avax",
+        "XRP/USD": "X R P"
+    }
     for k, v in mapa.items():
         if k.lower() in nome_ativo.lower():
             return v
@@ -78,7 +76,7 @@ def formatar_fala_par(nome_ativo):
 
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"].strip())
 
-ativos = {
+ATIVOS = {
     "BTC/USD": "BTC-USD",
     "SOL/USD": "SOL-USD",
     "ETH/USD": "ETH-USD",
@@ -88,7 +86,7 @@ ativos = {
 
 def verificar_mercado():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
-    aberto = not (agora.weekday() >= 5 or agora.hour >= 17 or agora.hour < 8)
+    aberto = True
     return aberto, agora
 
 def segundos_gatilho():
@@ -123,7 +121,7 @@ def obter_dados_rapido():
         pavio_inf = min(u_c, u_o) - u_l
         rejeicao = "REJEICAO TOPO" if pavio_sup > corpo * 1.3 else ("REJEICAO FUNDO" if pavio_inf > corpo * 1.3 else "TENDENCIA")
 
-        casas = 3 if "JPY" in nome else 5
+        casas = 4 if "XRP" in nome else 2
         bb = "TOPO" if u_c >= (mid + 1.8*std) else ("FUNDO" if u_c <= (mid - 1.8*std) else "MEIO")
         
         res[nome] = {
@@ -140,20 +138,17 @@ def obter_dados_rapido():
 def analisar_ia(dados):
     txt = "".join([f"\n{k}: {v['preco']} | Var:{v['var']}% | RSI:{v['rsi']} | EMA:{v['ema']} | BB:{v['bb']} | MACD:{v['macd']} | Vela:{v['pavio']}" for k,v in dados.items()])
     prompt = (
-        "Voce e um analista institucional M5. Compare GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD. "
+        "Voce e um analista institucional M5. Compare BTC/USD, SOL/USD, ETH/USD, AVAX/USD e XRP/USD. "
         "Escolha o ativo com MELHOR PROBABILIDADE para a proxima vela de 5 minutos (que abre em 15 segundos). "
         "Se houver confluencia de tendencia (EMA + MACD na mesma direcao) ou reversao (RSI < 38 / > 62 ou BB TOPO/FUNDO ou Rejeicao de Pavio), "
-        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 6 estiverem totalmente travados sem direcao.\n"
+        "de sinal de COMPRA ou VENDA com CONFIANCA entre 70% e 88%. So responda AGUARDAR se todos os 5 estiverem totalmente travados sem direcao.\n"
         f"DADOS M5:{txt}\n"
-        "Formato exato:\nMELHOR_ATIVO: [GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY ou EUR/USD]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
+        "Formato exato:\nMELHOR_ATIVO: [BTC/USD, SOL/USD, ETH/USD, AVAX/USD ou XRP/USD]\nACAO: [COMPRA / VENDA / AGUARDAR]\nCONFIANCA: [0 a 100]%\nMOTIVO: [1 linha curta]"
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
 aberto, agora_br = verificar_mercado()
-if not aberto:
-    st.warning(f"⚠️ **ALERTA OTC ({agora_br.strftime('%H:%M:%S')}):** Mercado Forex fechado! Cuidado com *(OTC)*.")
-else:
-    st.success(f"✅ **MERCADO ABERTO ({agora_br.strftime('%H:%M:%S')}):** GBP/USD, NZD/CAD, AUD/NZD, EUR/JPY, USD/JPY e EUR/USD.")
+st.success(f"✅ **MERCADO CRIPTO 24/7 ({agora_br.strftime('%H:%M:%S')}):** BTC/USD, SOL/USD, ETH/USD, AVAX/USD e XRP/USD.")
 
 c1, c2, c3 = st.columns([2, 1, 1])
 btn = c1.button("⚡ ESCANEAR AGORA", use_container_width=True)
@@ -193,7 +188,7 @@ if btn or auto:
                     st.warning(f"🟡 **AGUARDAR — SEM ENTRADA CLARA ({conf}%)**")
                 st.code(ver)
 
-                cols = st.columns(6)
+                cols = st.columns(5)
                 for i, (k, v) in enumerate(dados.items()):
                     cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
                     cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")

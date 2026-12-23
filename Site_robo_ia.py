@@ -86,11 +86,6 @@ ativos = {
     "XRP/USD": "XRP-USD"
 }
 
-    
-    
-    
-    }
-
 def verificar_mercado():
     agora = datetime.now(pytz.timezone('America/Sao_Paulo'))
     aberto = not (agora.weekday() >= 5 or agora.hour >= 17 or agora.hour < 8)

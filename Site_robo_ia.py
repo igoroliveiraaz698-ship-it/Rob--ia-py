@@ -84,6 +84,11 @@ ativos = {
     "ETH/USD": "ETH-USD",
     "AVAX/USD": "AVAX-USD",
     "XRP/USD": "XRP-USD"
+}
+
+    
+    
+    
     }
 
 def verificar_mercado():

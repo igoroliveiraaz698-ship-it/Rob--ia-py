@@ -145,13 +145,26 @@ def analisar_ia(dados):
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
-def atualizar_resultados_pendentes(dados_atuais, agora_dt):
+def buscar_preco_atual_ativo(ativo):
+    ticker = ATIVOS.get(ativo)
+    if not ticker:
+        return None
+    df = yf.download(ticker, period="1d", interval="1m", progress=False)
+    if df.empty:
+        return None
+    close_col = df['Close']
+    if isinstance(close_col, pd.DataFrame):
+        close_col = close_col.iloc[:, 0]
+    casas = 4 if "XRP" in ativo else 2
+    return round(float(close_col.dropna().iloc[-1]), casas)
+
+def conferir_entradas_pendentes():
+    agora_dt = datetime.now(pytz.timezone('America/Sao_Paulo'))
     for item in st.session_state.historico_entradas:
         if item["Resultado"] == "⏳ Em andamento" and agora_dt >= item["fechamento_dt"]:
-            ativo = item["Ativo"]
-            if ativo in dados_atuais:
-                preco_fim = dados_atuais[ativo]["preco"]
-                preco_ini = item["Preço Entrada"]
+            preco_fim = buscar_preco_atual_ativo(item["Ativo"])
+            if preco_fim is not None:
+                preco_ini = float(item["Preço Entrada"])
                 item["Preço Fechamento"] = preco_fim
                 if item["Direção"] == "COMPRA":
                     item["Resultado"] = "✅ ACERTO" if preco_fim > preco_ini else "❌ ERRO"
@@ -159,8 +172,9 @@ def atualizar_resultados_pendentes(dados_atuais, agora_dt):
                     item["Resultado"] = "✅ ACERTO" if preco_fim < preco_ini else "❌ ERRO"
 
 def registrar_nova_entrada(ativo, direcao, preco_entrada, conf, agora_dt):
-    abertura_vela = (agora_dt + timedelta(minutes=(5 - agora_dt.minute % 5))).replace(second=0, microsecond=0)
-    if (abertura_vela - agora_dt).total_seconds() > 120:
+    minutos_faltando = 5 - (agora_dt.minute % 5)
+    abertura_vela = (agora_dt + timedelta(minutes=minutos_faltando)).replace(second=0, microsecond=0)
+    if (abertura_vela - agora_dt).total_seconds() > 180:
         abertura_vela = agora_dt.replace(second=0, microsecond=0)
     fechamento_vela = abertura_vela + timedelta(minutes=5)
     chave = f"{ativo}_{abertura_vela.strftime('%H:%M')}"
@@ -178,14 +192,7 @@ def registrar_nova_entrada(ativo, direcao, preco_entrada, conf, agora_dt):
         })
 
 def mostrar_placar_entradas():
-    agora_now = datetime.now(pytz.timezone('America/Sao_Paulo'))
-    if any(x["Resultado"] == "⏳ Em andamento" and agora_now >= x["fechamento_dt"] for x in st.session_state.historico_entradas):
-        try:
-            dados_check = obter_dados_rapido()
-            atualizar_resultados_pendentes(dados_check, agora_now)
-        except Exception:
-            pass
-
+    conferir_entradas_pendentes()
     hist = st.session_state.historico_entradas
     acertos = sum(1 for x in hist if x["Resultado"] == "✅ ACERTO")
     erros = sum(1 for x in hist if x["Resultado"] == "❌ ERRO")
@@ -229,7 +236,6 @@ if btn or auto:
             try:
                 dados = obter_dados_rapido()
                 agora_exec = datetime.now(pytz.timezone('America/Sao_Paulo'))
-                atualizar_resultados_pendentes(dados, agora_exec)
                 ver = analisar_ia(dados)
                 m = re.search(r"CONFIANCA:\s*(\d+)", ver)
                 conf = int(m.group(1)) if m else 0
@@ -241,12 +247,14 @@ if btn or auto:
                     falar_sinal(f"Atencao Igor! Comprar {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
                     st.success(f"🟢 COMPRA LIBERADA ({ativo_bruto}) — {conf}%")
                     if ativo_identificado:
-                        registrar_nova_entrada(ativo_identificado, "COMPRA", dados[ativo_identificado]["preco"], conf, agora_exec)
+                        preco_real = buscar_preco_atual_ativo(ativo_identificado) or dados[ativo_identificado]["preco"]
+                        registrar_nova_entrada(ativo_identificado, "COMPRA", preco_real, conf, agora_exec)
                 elif "ACAO: VENDA" in ver and conf >= 68:
                     falar_sinal(f"Atencao Igor! Vender {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
                     st.error(f"🔴 VENDA LIBERADA ({ativo_bruto}) — {conf}%")
                     if ativo_identificado:
-                        registrar_nova_entrada(ativo_identificado, "VENDA", dados[ativo_identificado]["preco"], conf, agora_exec)
+                        preco_real = buscar_preco_atual_ativo(ativo_identificado) or dados[ativo_identificado]["preco"]
+                        registrar_nova_entrada(ativo_identificado, "VENDA", preco_real, conf, agora_exec)
                 else:
                     st.warning(f"🟡 AGUARDAR — SEM ENTRADA CLARA ({conf}%)")
                 st.code(ver)

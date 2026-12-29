@@ -206,12 +206,11 @@ auto = c2.toggle("⏱️ Piloto M5 (LIGADO)", value=True)
 if c3.button("🔊 Liberar Som", use_container_width=True):
     falar_sinal("Igor, som liberado e piloto automatico rodando!")
 
-mostrar_placar_entradas()
-
 if auto:
     esp, hv = segundos_gatilho()
     if esp > 2:
         st.info(f"⏳ **Piloto Automático Rodando!** Próximo disparo de voz e sinal **15 segundos antes das {hv}** (faltam **{esp}s**)...")
+        mostrar_placar_entradas()
         time.sleep(esp)
         st.rerun()
 
@@ -249,6 +248,7 @@ if btn or auto:
                     cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
             except Exception as e:
                 st.error(f"⚠️ Falha temporaria: {e}")
+        mostrar_placar_entradas()
         time.sleep(28)
     caixa.empty()
     st.rerun()

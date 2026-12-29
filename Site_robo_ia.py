@@ -11,12 +11,10 @@ import time
 st.set_page_config(page_title="Ultra Sniper Voz M5 — Igor", page_icon="🎙️", layout="wide")
 st.title("🎙️ Ultra Sniper M5 — Piloto Automático (Igor)")
 
-# --- INICIALIZACAO DO HISTORICO DE ACERTOS E ERROS ---
 if "historico_entradas" not in st.session_state:
     st.session_state.historico_entradas = []
 
-# --- RELOGIO AO VIVO + DESTRAVE AUTOMATICO DE AUDIO NO PRIMEIRO TOQUE ---
-relogio_html = '''
+relogio_html = """
 <div id="painel-topo" style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;cursor:pointer;">
   <div style="text-align:center;">
     <div style="font-size:11px;color:#9ca3af;">HORARIO OFICIAL (BRASILIA)</div>
@@ -50,11 +48,11 @@ document.addEventListener('click', function() {
   }
 }, { once: true });
 </script>
-'''
+"""
 components.html(relogio_html, height=95)
 
 def falar_sinal(frase):
-    voz_html = f'''
+    voz_html = f"""
     <script>
     window.speechSynthesis.cancel();
     const fala = new SpeechSynthesisUtterance("{frase}");
@@ -62,7 +60,7 @@ def falar_sinal(frase):
     fala.rate = 1.05;
     window.speechSynthesis.speak(fala);
     </script>
-    '''
+    """
     components.html(voz_html, height=0)
 
 def formatar_fala_par(nome_ativo):
@@ -101,7 +99,6 @@ def segundos_gatilho():
         gatilho += timedelta(minutes=5)
         prox += timedelta(minutes=5)
     return max(0, int((gatilho - agora).total_seconds())), prox.strftime("%H:%M:%S")
-
 def obter_dados_rapido():
     tickers = list(ATIVOS.values())
     df_all = yf.download(tickers, period="1d", interval="5m", group_by="ticker", progress=False)
@@ -118,16 +115,13 @@ def obter_dados_rapido():
         std = c.rolling(20).std().iloc[-1]
         macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
         sig = macd.ewm(span=9, adjust=False).mean()
-        
         u_c, u_h, u_l, u_o = float(c.iloc[-1]), float(h.iloc[-1]), float(l.iloc[-1]), float(o.iloc[-1])
         corpo = abs(u_c - u_o) + 1e-9
         pavio_sup = u_h - max(u_c, u_o)
         pavio_inf = min(u_c, u_o) - u_l
         rejeicao = "REJEICAO TOPO" if pavio_sup > corpo * 1.3 else ("REJEICAO FUNDO" if pavio_inf > corpo * 1.3 else "TENDENCIA")
-
         casas = 4 if "XRP" in nome else 2
         bb = "TOPO" if u_c >= (mid + 1.8*std) else ("FUNDO" if u_c <= (mid - 1.8*std) else "MEIO")
-        
         res[nome] = {
             "preco": round(u_c, casas),
             "var": round(((u_c - float(c.iloc[-2])) / float(c.iloc[-2])) * 100, 3),
@@ -151,7 +145,6 @@ def analisar_ia(dados):
     )
     return client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt).text
 
-# --- FUNCOES DE CONFERENCIA E EXIBICAO DE ACERTOS E ERROS ---
 def atualizar_resultados_pendentes(dados_atuais, agora_dt):
     for item in st.session_state.historico_entradas:
         if item["Resultado"] == "⏳ Em andamento" and agora_dt >= item["fechamento_dt"]:
@@ -171,7 +164,6 @@ def registrar_nova_entrada(ativo, direcao, preco_entrada, conf, agora_dt):
         abertura_vela = agora_dt.replace(second=0, microsecond=0)
     fechamento_vela = abertura_vela + timedelta(minutes=5)
     chave = f"{ativo}_{abertura_vela.strftime('%H:%M')}"
-
     if not any(x["chave"] == chave for x in st.session_state.historico_entradas):
         st.session_state.historico_entradas.insert(0, {
             "chave": chave,
@@ -191,7 +183,6 @@ def mostrar_placar_entradas():
     erros = sum(1 for x in hist if x["Resultado"] == "❌ ERRO")
     total_finalizadas = acertos + erros
     assertividade = round((acertos / total_finalizadas) * 100, 1) if total_finalizadas > 0 else 0.0
-
     st.markdown("---")
     st.subheader("📊 Placar de Entradas M5 (Acertos e Erros)")
     p1, p2, p3, p4 = st.columns(4)
@@ -201,13 +192,11 @@ def mostrar_placar_entradas():
     if p4.button("🗑️ Zerar Placar", use_container_width=True):
         st.session_state.historico_entradas = []
         st.rerun()
-
     if hist:
         df_hist = pd.DataFrame(hist)[["Vela", "Ativo", "Direção", "Confiança", "Preço Entrada", "Preço Fechamento", "Resultado"]]
         st.dataframe(df_hist, use_container_width=True, hide_index=True)
     else:
         st.caption("Nenhuma entrada registrada ainda. Quando o robô liberar COMPRA ou VENDA, ela aparecerá aqui automaticamente.")
-
 aberto, agora_br = verificar_mercado()
 st.success(f"✅ **MERCADO CRIPTO 24/7 ({agora_br.strftime('%H:%M:%S')}):** BTC/USD, SOL/USD, ETH/USD, AVAX/USD e XRP/USD.")
 
@@ -231,3 +220,35 @@ if btn or auto:
     with caixa.container():
         with st.spinner("⚡ Calculando entrada rapida..."):
             try:
+                dados = obter_dados_rapido()
+                agora_exec = datetime.now(pytz.timezone('America/Sao_Paulo'))
+                atualizar_resultados_pendentes(dados, agora_exec)
+                ver = analisar_ia(dados)
+                m = re.search(r"CONFIANCA:\s*(\d+)", ver)
+                conf = int(m.group(1)) if m else 0
+                m_ativo = re.search(r"MELHOR_ATIVO:\s*(.+)", ver)
+                ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
+                ativo_falado = formatar_fala_par(ativo_bruto)
+                ativo_identificado = next((k for k in ATIVOS.keys() if k.lower() in ativo_bruto.lower()), None)
+                if "ACAO: COMPRA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Comprar {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.success(f"🟢 COMPRA LIBERADA ({ativo_bruto}) — {conf}%")
+                    if ativo_identificado:
+                        registrar_nova_entrada(ativo_identificado, "COMPRA", dados[ativo_identificado]["preco"], conf, agora_exec)
+                elif "ACAO: VENDA" in ver and conf >= 68:
+                    falar_sinal(f"Atencao Igor! Vender {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
+                    st.error(f"🔴 VENDA LIBERADA ({ativo_bruto}) — {conf}%")
+                    if ativo_identificado:
+                        registrar_nova_entrada(ativo_identificado, "VENDA", dados[ativo_identificado]["preco"], conf, agora_exec)
+                else:
+                    st.warning(f"🟡 AGUARDAR — SEM ENTRADA CLARA ({conf}%)")
+                st.code(ver)
+                cols = st.columns(5)
+                for i, (k, v) in enumerate(dados.items()):
+                    cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
+                    cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
+            except Exception as e:
+                st.error(f"⚠️ Falha temporaria: {e}")
+        time.sleep(28)
+    caixa.empty()
+    st.rerun()

@@ -16,7 +16,7 @@ if "historico_entradas" not in st.session_state:
     st.session_state.historico_entradas = []
 
 # --- RELOGIO AO VIVO + DESTRAVE AUTOMATICO DE AUDIO NO PRIMEIRO TOQUE ---
-relogio_html = """
+relogio_html = '''
 <div id="painel-topo" style="background:#0e1117;border:1px solid #262730;border-radius:12px;padding:14px;display:flex;justify-content:space-around;align-items:center;font-family:monospace;color:#fff;margin-bottom:10px;cursor:pointer;">
   <div style="text-align:center;">
     <div style="font-size:11px;color:#9ca3af;">HORARIO OFICIAL (BRASILIA)</div>
@@ -50,11 +50,11 @@ document.addEventListener('click', function() {
   }
 }, { once: true });
 </script>
-"""
+'''
 components.html(relogio_html, height=95)
 
 def falar_sinal(frase):
-    voz_html = f"""
+    voz_html = f'''
     <script>
     window.speechSynthesis.cancel();
     const fala = new SpeechSynthesisUtterance("{frase}");
@@ -62,7 +62,7 @@ def falar_sinal(frase):
     fala.rate = 1.05;
     window.speechSynthesis.speak(fala);
     </script>
-    """
+    '''
     components.html(voz_html, height=0)
 
 def formatar_fala_par(nome_ativo):

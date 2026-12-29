@@ -231,35 +231,3 @@ if btn or auto:
     with caixa.container():
         with st.spinner("⚡ Calculando entrada rapida..."):
             try:
-dados = obter_dados_rapido()
-agora_exec = datetime.now(pytz.timezone('America/Sao_Paulo'))
-atualizar_resultados_pendentes(dados, agora_exec)
-ver = analisar_ia(dados)
-m = re.search(r"CONFIANCA:\s*(\d+)", ver)
-conf = int(m.group(1)) if m else 0
-m_ativo = re.search(r"MELHOR_ATIVO:\s*(.+)", ver)
-ativo_bruto = m_ativo.group(1).strip() if m_ativo else "o ativo"
-ativo_falado = formatar_fala_par(ativo_bruto)
-ativo_identificado = next((k for k in ATIVOS.keys() if k.lower() in ativo_bruto.lower()), None)
-if "ACAO: COMPRA" in ver and conf >= 68:
-falar_sinal(f"Atencao Igor! Comprar {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
-st.success(f"🟢 COMPRA LIBERADA ({ativo_bruto}) — {conf}%")
-if ativo_identificado:
-registrar_nova_entrada(ativo_identificado, "COMPRA", dados[ativo_identificado]["preco"], conf, agora_exec)
-elif "ACAO: VENDA" in ver and conf >= 68:
-falar_sinal(f"Atencao Igor! Vender {ativo_falado} em 15 segundos! Confianca de {conf} por cento.")
-st.error(f"🔴 VENDA LIBERADA ({ativo_bruto}) — {conf}%")
-if ativo_identificado:
-registrar_nova_entrada(ativo_identificado, "VENDA", dados[ativo_identificado]["preco"], conf, agora_exec)
-else:
-st.warning(f"🟡 AGUARDAR — SEM ENTRADA CLARA ({conf}%)")
-st.code(ver)
-cols = st.columns(5)
-for i, (k, v) in enumerate(dados.items()):
-cols[i].metric(k, f"{v['preco']}", f"{v['var']}%")
-cols[i].caption(f"RSI: {v['rsi']} | {v['pavio']}")
-except Exception as e:
-st.error(f"⚠️ Falha temporaria: {e}")
-time.sleep(28)
-caixa.empty()
-st.rerun()

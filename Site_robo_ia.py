@@ -178,6 +178,14 @@ def registrar_nova_entrada(ativo, direcao, preco_entrada, conf, agora_dt):
         })
 
 def mostrar_placar_entradas():
+    agora_now = datetime.now(pytz.timezone('America/Sao_Paulo'))
+    if any(x["Resultado"] == "⏳ Em andamento" and agora_now >= x["fechamento_dt"] for x in st.session_state.historico_entradas):
+        try:
+            dados_check = obter_dados_rapido()
+            atualizar_resultados_pendentes(dados_check, agora_now)
+        except Exception:
+            pass
+
     hist = st.session_state.historico_entradas
     acertos = sum(1 for x in hist if x["Resultado"] == "✅ ACERTO")
     erros = sum(1 for x in hist if x["Resultado"] == "❌ ERRO")
